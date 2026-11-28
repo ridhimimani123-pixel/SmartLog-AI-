@@ -1,0 +1,71 @@
+"""Application settings loaded from the environment and ``.env``.
+
+Every path is resolved against the project root so the API can be started from
+any working directory (uvicorn with ``--app-dir backend``, pytest, scripts).
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT: Path = Path(__file__).resolve().parents[3]
+DEFAULT_DB_PATH: Path = PROJECT_ROOT / "backend" / "smartlog.db"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(PROJECT_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_name: str = "SmartLog AI"
+    app_version: str = "0.3.0"
+    environment: str = "development"
+    api_prefix: str = "/api/v1"
+
+    secret_key: str = "dev-only-change-me-in-env"
+    jwt_algorithm: str = "HS256"
+    access_token_minutes: int = 60
+    refresh_token_days: int = 7
+
+    database_url: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
+    artifacts_dir: str = str(PROJECT_ROOT / "artifacts")
+
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    rate_limit_per_minute: int = 240
+    seed_on_startup: bool = True
+
+    max_upload_bytes: int = 5_000_000
+    max_upload_rows: int = 5_000
+
+    llm_provider: str = "mock"
+    llm_api_key: str | None = None
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_model: str = "gpt-4o-mini"
+
+    simulator_interval_seconds: float = 1.0
+    simulator_burst_every: int = 20
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def artifacts_path(self) -> Path:
+        return Path(self.artifacts_dir)
+
+    @property
+    def database_path(self) -> Path | None:
+        if not self.database_url.startswith("sqlite:///"):
+            return None
+        return Path(self.database_url.removeprefix("sqlite:///"))
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,219 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-bg: var(--sl-bg);
+  --color-panel: var(--sl-panel);
+  --color-panel-2: var(--sl-panel-2);
+  --color-line: var(--sl-line);
+  --color-fg: var(--sl-fg);
+  --color-muted: var(--sl-muted);
+  --color-brand: var(--sl-brand);
+  --color-accent: var(--sl-accent);
+  --color-violet: #a78bfa;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  --sl-bg: #070b17;
+  --sl-panel: #0b1220;
+  --sl-panel-2: #121c31;
+  --sl-line: rgba(255, 255, 255, 0.09);
+  --sl-fg: #e9eef9;
+  --sl-muted: #8d9ab6;
+  --sl-brand: #22d3ee;
+  --sl-accent: #6366f1;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --sl-bg: #f4f7fc;
+  --sl-panel: #ffffff;
+  --sl-panel-2: #eef2fa;
+  --sl-line: rgba(15, 23, 42, 0.1);
+  --sl-fg: #0f172a;
+  --sl-muted: #5a6784;
+  --sl-brand: #0891b2;
+  --sl-accent: #4f46e5;
+  color-scheme: light;
+}
+
+* {
+  border-color: var(--sl-line);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--sl-bg);
+  color: var(--sl-fg);
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--sl-brand) 35%, transparent);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--sl-muted) 30%, transparent);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--sl-muted) 55%, transparent);
+  background-clip: content-box;
+}
+
+@utility glass {
+  background-color: color-mix(in srgb, var(--sl-panel) 62%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--sl-line);
+}
+
+@utility focus-ring {
+  outline: none;
+}
+.focus-ring:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--sl-brand) 75%, transparent);
+  outline-offset: 2px;
+}
+
+/* ---------- animations ---------- */
+@keyframes sl-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sl-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sl-blob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(4%, -6%, 0) scale(1.08);
+  }
+  66% {
+    transform: translate3d(-5%, 4%, 0) scale(0.95);
+  }
+}
+
+@keyframes sl-dash {
+  to {
+    stroke-dashoffset: -240;
+  }
+}
+
+@keyframes sl-pulse-node {
+  0%,
+  100% {
+    opacity: 0.35;
+    r: 2.4;
+  }
+  50% {
+    opacity: 1;
+    r: 3.4;
+  }
+}
+
+@keyframes sl-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes sl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-fade-up {
+  animation: sl-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-fade-in {
+  animation: sl-fade-in 0.6s ease both;
+}
+.animate-blob {
+  animation: sl-blob 18s ease-in-out infinite;
+}
+.animate-dash {
+  stroke-dasharray: 5 9;
+  animation: sl-dash 9s linear infinite;
+}
+.animate-spin-slow {
+  animation: sl-spin 1s linear infinite;
+}
+
+.delay-1 {
+  animation-delay: 0.08s;
+}
+.delay-2 {
+  animation-delay: 0.16s;
+}
+.delay-3 {
+  animation-delay: 0.24s;
+}
+.delay-4 {
+  animation-delay: 0.32s;
+}
+.delay-5 {
+  animation-delay: 0.4s;
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--sl-muted) 16%, transparent);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--sl-fg) 8%, transparent),
+    transparent
+  );
+  animation: sl-shimmer 1.6s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

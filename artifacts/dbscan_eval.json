@@ -1,0 +1,142 @@
+{
+  "eps": 0.251812,
+  "eps_source": "k-distance elbow on per-template centroid embeddings (deduplicated by template_id, training pool only)",
+  "min_samples": 5,
+  "test": {
+    "ari": 0.0052,
+    "clusters": {
+      "0": {
+        "counts": {
+          "api_failure": 244,
+          "database_error": 197,
+          "login_failure": 245,
+          "payment_issue": 250,
+          "resource_usage": 224,
+          "security_alert": 249,
+          "user_action": 199,
+          "workflow_error": 197
+        },
+        "dominant_category": "payment_issue",
+        "purity": 0.1385,
+        "size": 1805
+      },
+      "1": {
+        "counts": {
+          "database_error": 25
+        },
+        "dominant_category": "database_error",
+        "purity": 1.0,
+        "size": 25
+      },
+      "2": {
+        "counts": {
+          "database_error": 23
+        },
+        "dominant_category": "database_error",
+        "purity": 1.0,
+        "size": 23
+      },
+      "3": {
+        "counts": {
+          "resource_usage": 25
+        },
+        "dominant_category": "resource_usage",
+        "purity": 1.0,
+        "size": 25
+      },
+      "4": {
+        "counts": {
+          "workflow_error": 25
+        },
+        "dominant_category": "workflow_error",
+        "purity": 1.0,
+        "size": 25
+      },
+      "5": {
+        "counts": {
+          "workflow_error": 25
+        },
+        "dominant_category": "workflow_error",
+        "purity": 1.0,
+        "size": 25
+      },
+      "6": {
+        "counts": {
+          "user_action": 25
+        },
+        "dominant_category": "user_action",
+        "purity": 1.0,
+        "size": 25
+      },
+      "7": {
+        "counts": {
+          "user_action": 25
+        },
+        "dominant_category": "user_action",
+        "purity": 1.0,
+        "size": 25
+      }
+    },
+    "eps": 0.251812,
+    "mean_cluster_purity": 0.2138,
+    "min_samples": 5,
+    "n_clusters": 8,
+    "n_noise": 22,
+    "n_points": 2000,
+    "nmi": 0.1449,
+    "noise_ratio": 0.011
+  },
+  "unseen": {
+    "ari": 0.0,
+    "clusters": {
+      "0": {
+        "counts": {
+          "unknown_anomaly": 375
+        },
+        "dominant_category": "unknown_anomaly",
+        "purity": 1.0,
+        "size": 375
+      },
+      "1": {
+        "counts": {
+          "unknown_anomaly": 125
+        },
+        "dominant_category": "unknown_anomaly",
+        "purity": 1.0,
+        "size": 125
+      },
+      "2": {
+        "counts": {
+          "unknown_anomaly": 25
+        },
+        "dominant_category": "unknown_anomaly",
+        "purity": 1.0,
+        "size": 25
+      },
+      "3": {
+        "counts": {
+          "unknown_anomaly": 50
+        },
+        "dominant_category": "unknown_anomaly",
+        "purity": 1.0,
+        "size": 50
+      },
+      "4": {
+        "counts": {
+          "unknown_anomaly": 25
+        },
+        "dominant_category": "unknown_anomaly",
+        "purity": 1.0,
+        "size": 25
+      }
+    },
+    "eps": 0.251812,
+    "mean_cluster_purity": 1.0,
+    "min_samples": 5,
+    "n_clusters": 5,
+    "n_noise": 0,
+    "n_points": 600,
+    "nmi": 0.0,
+    "noise_ratio": 0.0
+  }
+}

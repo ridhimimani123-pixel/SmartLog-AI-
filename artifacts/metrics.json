@@ -1,0 +1,7396 @@
+{
+  "baselines": [
+    {
+      "accuracy": 0.1935,
+      "coverage": 0.2115,
+      "macro_f1": 0.275085,
+      "macro_precision": 0.681063,
+      "macro_recall": 0.1935,
+      "n": 2000,
+      "name": "regex-only"
+    },
+    {
+      "accuracy": 0.9175,
+      "coverage": 1.0,
+      "macro_f1": 0.916987,
+      "macro_precision": 0.922205,
+      "macro_recall": 0.9175,
+      "n": 2000,
+      "name": "ml-only (calibrated argmax, no gate)"
+    },
+    {
+      "accuracy": 0.912,
+      "coverage": 0.982,
+      "macro_f1": 0.919145,
+      "macro_precision": 0.933231,
+      "macro_recall": 0.912,
+      "n": 2000,
+      "name": "hybrid (rules + ML + OOD gate + LLM)"
+    }
+  ],
+  "dataset": {
+    "stats": {
+      "ambiguity": {
+        "rate": 0.0975,
+        "rows": 975
+      },
+      "category_counts": {
+        "test": {
+          "api_failure": 250,
+          "database_error": 250,
+          "login_failure": 250,
+          "payment_issue": 250,
+          "resource_usage": 250,
+          "security_alert": 250,
+          "user_action": 250,
+          "workflow_error": 250
+        },
+        "train_pool": {
+          "api_failure": 1017,
+          "database_error": 1007,
+          "login_failure": 999,
+          "payment_issue": 982,
+          "resource_usage": 994,
+          "security_alert": 986,
+          "user_action": 992,
+          "workflow_error": 1023
+        },
+        "unseen_true": {
+          "cdn_cache_poisoning": 150,
+          "cron_drift": 150,
+          "k8s_eviction_storm": 150,
+          "sso_clock_skew": 150
+        }
+      },
+      "counts": {
+        "test": 2000,
+        "train_pool": 8000,
+        "unseen": 600
+      },
+      "label_noise": {
+        "rate": 0.0211,
+        "rows": 169,
+        "target_rate": 0.02
+      },
+      "leakage_guard": "unseen.jsonl is never read by train.py for fitting or thresholds",
+      "level_counts": {
+        "CRITICAL": 2246,
+        "ERROR": 3365,
+        "INFO": 1663,
+        "WARN": 3326
+      },
+      "phrasing": {
+        "test": "B",
+        "train_pool": "A"
+      },
+      "seed": 42,
+      "system_counts": {
+        "billing": 2625,
+        "cloud": 3325,
+        "crm": 2650,
+        "hrms": 2000
+      },
+      "total": 10600,
+      "unseen_families": [
+        "k8s_eviction_storm",
+        "sso_clock_skew",
+        "cdn_cache_poisoning",
+        "cron_drift"
+      ]
+    },
+    "test": 2000,
+    "total": 10600,
+    "train_pool": 8000,
+    "unseen": 600
+  },
+  "dbscan": {
+    "eps_source": "k-distance elbow on per-template centroid embeddings (deduplicated by template_id, training pool only)",
+    "test": {
+      "ari": 0.0052,
+      "clusters": {
+        "0": {
+          "counts": {
+            "api_failure": 244,
+            "database_error": 197,
+            "login_failure": 245,
+            "payment_issue": 250,
+            "resource_usage": 224,
+            "security_alert": 249,
+            "user_action": 199,
+            "workflow_error": 197
+          },
+          "dominant_category": "payment_issue",
+          "purity": 0.1385,
+          "size": 1805
+        },
+        "1": {
+          "counts": {
+            "database_error": 25
+          },
+          "dominant_category": "database_error",
+          "purity": 1.0,
+          "size": 25
+        },
+        "2": {
+          "counts": {
+            "database_error": 23
+          },
+          "dominant_category": "database_error",
+          "purity": 1.0,
+          "size": 23
+        },
+        "3": {
+          "counts": {
+            "resource_usage": 25
+          },
+          "dominant_category": "resource_usage",
+          "purity": 1.0,
+          "size": 25
+        },
+        "4": {
+          "counts": {
+            "workflow_error": 25
+          },
+          "dominant_category": "workflow_error",
+          "purity": 1.0,
+          "size": 25
+        },
+        "5": {
+          "counts": {
+            "workflow_error": 25
+          },
+          "dominant_category": "workflow_error",
+          "purity": 1.0,
+          "size": 25
+        },
+        "6": {
+          "counts": {
+            "user_action": 25
+          },
+          "dominant_category": "user_action",
+          "purity": 1.0,
+          "size": 25
+        },
+        "7": {
+          "counts": {
+            "user_action": 25
+          },
+          "dominant_category": "user_action",
+          "purity": 1.0,
+          "size": 25
+        }
+      },
+      "eps": 0.251812,
+      "mean_cluster_purity": 0.2138,
+      "min_samples": 5,
+      "n_clusters": 8,
+      "n_noise": 22,
+      "n_points": 2000,
+      "nmi": 0.1449,
+      "noise_ratio": 0.011
+    },
+    "unseen": {
+      "ari": 0.0,
+      "clusters": {
+        "0": {
+          "counts": {
+            "unknown_anomaly": 375
+          },
+          "dominant_category": "unknown_anomaly",
+          "purity": 1.0,
+          "size": 375
+        },
+        "1": {
+          "counts": {
+            "unknown_anomaly": 125
+          },
+          "dominant_category": "unknown_anomaly",
+          "purity": 1.0,
+          "size": 125
+        },
+        "2": {
+          "counts": {
+            "unknown_anomaly": 25
+          },
+          "dominant_category": "unknown_anomaly",
+          "purity": 1.0,
+          "size": 25
+        },
+        "3": {
+          "counts": {
+            "unknown_anomaly": 50
+          },
+          "dominant_category": "unknown_anomaly",
+          "purity": 1.0,
+          "size": 50
+        },
+        "4": {
+          "counts": {
+            "unknown_anomaly": 25
+          },
+          "dominant_category": "unknown_anomaly",
+          "purity": 1.0,
+          "size": 25
+        }
+      },
+      "eps": 0.251812,
+      "mean_cluster_purity": 1.0,
+      "min_samples": 5,
+      "n_clusters": 5,
+      "n_noise": 0,
+      "n_points": 600,
+      "nmi": 0.0,
+      "noise_ratio": 0.0
+    }
+  },
+  "gates": {
+    "dataset_size": {
+      "passed": true,
+      "target": ">= 8000",
+      "value": 10600
+    },
+    "ece_calibrated": {
+      "passed": true,
+      "target": "<= 0.06",
+      "value": 0.035386
+    },
+    "ece_confidence": {
+      "passed": true,
+      "target": "<= 0.06",
+      "value": 0.048159
+    },
+    "reliability_bins_sum_to_one": {
+      "passed": true,
+      "target": "== 1.0 (both curves)",
+      "value": {
+        "calibrated": 1.0,
+        "confidence": 1.0
+      }
+    },
+    "test_accuracy": {
+      "passed": true,
+      "target": ">= 0.85",
+      "value": 0.912
+    },
+    "test_macro_f1": {
+      "passed": true,
+      "target": ">= 0.8",
+      "value": 0.919145
+    },
+    "unseen_abstain": {
+      "note": "Documented limitation: the v2 soft-OOD policy never vetoes a confident prediction, so unfamiliar logs classified with p >= 0.60 are accepted. See novelty_sensitivity for the strictness/coverage trade-off.",
+      "passed": false,
+      "target": ">= 0.6",
+      "value": 0.368333
+    }
+  },
+  "generated_at": "2026-11-28T02:47:08+00:00",
+  "llm_stage": {
+    "labels_produced": 0,
+    "note": "No LLM provider is configured in Phase 2, so Stage 4 never fabricates a label: abstained logs stay unknown_anomaly. A real provider arrives in Phase 7.",
+    "provider": "mock"
+  },
+  "model": {
+    "calibration_candidates": {
+      "isotonic": {
+        "validation_accuracy": 0.979375,
+        "validation_ece": 0.025491
+      },
+      "sigmoid": {
+        "validation_accuracy": 0.98,
+        "validation_ece": 0.049057
+      }
+    },
+    "calibration_method": "isotonic",
+    "classes": [
+      "api_failure",
+      "database_error",
+      "login_failure",
+      "payment_issue",
+      "resource_usage",
+      "security_alert",
+      "user_action",
+      "workflow_error"
+    ],
+    "classifier": "LogisticRegression",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "n_pool": 8000,
+    "n_train": 6400,
+    "n_val": 1600,
+    "ood": {
+      "d50": 0.254186,
+      "d90": 0.346557,
+      "holdout_median": 0.254186,
+      "holdout_p90": 0.346557,
+      "holdout_p95": 0.377701,
+      "holdout_rows": 1600,
+      "k": 5,
+      "method": "validation-split 5-NN distances to the training pool, excluding neighbours that share the template_id"
+    }
+  },
+  "novelty_sensitivity": {
+    "default_id": "balanced",
+    "levels": [
+      {
+        "id": "lenient",
+        "is_default": false,
+        "label": "Lenient",
+        "risk_threshold": 0.9,
+        "test_abstain_rate": 0.0175,
+        "test_answered": 1965,
+        "test_answered_accuracy": 0.9282,
+        "test_coverage": 0.9825,
+        "unseen_abstain_rate": 0.3583,
+        "unseen_by_family": {
+          "cdn_cache_poisoning": 0.3133,
+          "cron_drift": 0.3267,
+          "k8s_eviction_storm": 0.2,
+          "sso_clock_skew": 0.5933
+        }
+      },
+      {
+        "id": "relaxed",
+        "is_default": false,
+        "label": "Relaxed",
+        "risk_threshold": 0.8,
+        "test_abstain_rate": 0.018,
+        "test_answered": 1964,
+        "test_answered_accuracy": 0.9287,
+        "test_coverage": 0.982,
+        "unseen_abstain_rate": 0.365,
+        "unseen_by_family": {
+          "cdn_cache_poisoning": 0.32,
+          "cron_drift": 0.3267,
+          "k8s_eviction_storm": 0.22,
+          "sso_clock_skew": 0.5933
+        }
+      },
+      {
+        "id": "balanced",
+        "is_default": true,
+        "label": "Balanced (default)",
+        "risk_threshold": 0.75,
+        "test_abstain_rate": 0.018,
+        "test_answered": 1964,
+        "test_answered_accuracy": 0.9287,
+        "test_coverage": 0.982,
+        "unseen_abstain_rate": 0.3683,
+        "unseen_by_family": {
+          "cdn_cache_poisoning": 0.32,
+          "cron_drift": 0.3267,
+          "k8s_eviction_storm": 0.2333,
+          "sso_clock_skew": 0.5933
+        }
+      },
+      {
+        "id": "strict",
+        "is_default": false,
+        "label": "Strict",
+        "risk_threshold": 0.65,
+        "test_abstain_rate": 0.019,
+        "test_answered": 1962,
+        "test_answered_accuracy": 0.9286,
+        "test_coverage": 0.981,
+        "unseen_abstain_rate": 0.3717,
+        "unseen_by_family": {
+          "cdn_cache_poisoning": 0.32,
+          "cron_drift": 0.3333,
+          "k8s_eviction_storm": 0.24,
+          "sso_clock_skew": 0.5933
+        }
+      },
+      {
+        "id": "very_strict",
+        "is_default": false,
+        "label": "Very strict",
+        "risk_threshold": 0.55,
+        "test_abstain_rate": 0.019,
+        "test_answered": 1962,
+        "test_answered_accuracy": 0.9286,
+        "test_coverage": 0.981,
+        "unseen_abstain_rate": 0.375,
+        "unseen_by_family": {
+          "cdn_cache_poisoning": 0.3333,
+          "cron_drift": 0.3333,
+          "k8s_eviction_storm": 0.24,
+          "sso_clock_skew": 0.5933
+        }
+      }
+    ],
+    "note": "Evaluation only: the serving pipeline keeps the default level. Only the OOD risk threshold changes; the probability floor and the OOD probability cap are fixed.",
+    "ood_probability_cap": 0.6,
+    "p_threshold": 0.35
+  },
+  "plots": [
+    "confusion_matrix.png",
+    "reliability.png",
+    "confidence_hist.png",
+    "roc_pr.png"
+  ],
+  "reliability_sums": {
+    "calibrated": 1.0,
+    "confidence": 1.0
+  },
+  "revision": {
+    "abstain_rule": "p < 0.35 or (r > 0.75 and p < 0.60)",
+    "confidence_metrics_scope": "answered only",
+    "dbscan_eps": 0.251812,
+    "dbscan_eps_method": "k-distance elbow on per-template centroid embeddings (deduplicated by template_id, training pool only)",
+    "ood_calibration": "validation-split 5-NN distances to the training pool, excluding neighbours that share the template_id"
+  },
+  "runtime_seconds": 35.23,
+  "test": {
+    "abstain_rate": 0.018,
+    "accuracy": 0.912,
+    "answered": {
+      "accuracy": 0.928717,
+      "macro_f1": 0.927581,
+      "n": 1964,
+      "scope": "non-abstained predictions only"
+    },
+    "brier": {
+      "calibrated": 0.125159,
+      "confidence": 0.054428,
+      "confidence_scope": "answered (non-abstained) rows only"
+    },
+    "confidence_histogram": {
+      "correct": [
+        0,
+        0,
+        0,
+        4,
+        3,
+        8,
+        1,
+        27,
+        34,
+        28,
+        50,
+        63,
+        117,
+        152,
+        1348
+      ],
+      "edges": [
+        0.0,
+        0.0667,
+        0.1333,
+        0.2,
+        0.2667,
+        0.3333,
+        0.4,
+        0.4667,
+        0.5333,
+        0.6,
+        0.6667,
+        0.7333,
+        0.8,
+        0.8667,
+        0.9333,
+        1.0
+      ],
+      "incorrect": [
+        0,
+        0,
+        3,
+        33,
+        7,
+        6,
+        8,
+        15,
+        22,
+        10,
+        20,
+        9,
+        7,
+        11,
+        14
+      ]
+    },
+    "confusion_matrix": [
+      [
+        224,
+        1,
+        0,
+        0,
+        3,
+        0,
+        0,
+        6,
+        16
+      ],
+      [
+        23,
+        179,
+        0,
+        6,
+        0,
+        0,
+        0,
+        35,
+        7
+      ],
+      [
+        1,
+        0,
+        234,
+        0,
+        0,
+        10,
+        4,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        250,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        246,
+        0,
+        0,
+        1,
+        2
+      ],
+      [
+        0,
+        0,
+        6,
+        0,
+        0,
+        239,
+        0,
+        0,
+        5
+      ],
+      [
+        0,
+        0,
+        12,
+        3,
+        0,
+        0,
+        215,
+        16,
+        4
+      ],
+      [
+        6,
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        237,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "coverage": 0.982,
+    "ece": {
+      "calibrated": 0.035386,
+      "calibrated_scope": "all test rows",
+      "confidence": 0.048159,
+      "confidence_rows": 1964,
+      "confidence_scope": "answered (non-abstained) rows only"
+    },
+    "ece_per_class": {
+      "api_failure": 0.02436,
+      "database_error": 0.030618,
+      "login_failure": 0.02207,
+      "payment_issue": 0.013783,
+      "resource_usage": 0.013947,
+      "security_alert": 0.020825,
+      "user_action": 0.018173,
+      "workflow_error": 0.027452
+    },
+    "labels": [
+      "api_failure",
+      "database_error",
+      "login_failure",
+      "payment_issue",
+      "resource_usage",
+      "security_alert",
+      "user_action",
+      "workflow_error",
+      "unknown_anomaly"
+    ],
+    "latency_ms": {
+      "mean": 13.095,
+      "p50": 11.809,
+      "p95": 21.897
+    },
+    "macro_f1": 0.919145,
+    "n": 2000,
+    "nll": 0.307131,
+    "per_class": [
+      {
+        "category": "api_failure",
+        "f1": 0.888889,
+        "precision": 0.88189,
+        "recall": 0.896,
+        "support": 250
+      },
+      {
+        "category": "database_error",
+        "f1": 0.819222,
+        "precision": 0.957219,
+        "recall": 0.716,
+        "support": 250
+      },
+      {
+        "category": "login_failure",
+        "f1": 0.932271,
+        "precision": 0.928571,
+        "recall": 0.936,
+        "support": 250
+      },
+      {
+        "category": "payment_issue",
+        "f1": 0.982318,
+        "precision": 0.965251,
+        "recall": 1.0,
+        "support": 250
+      },
+      {
+        "category": "resource_usage",
+        "f1": 0.985972,
+        "precision": 0.987952,
+        "recall": 0.984,
+        "support": 250
+      },
+      {
+        "category": "security_alert",
+        "f1": 0.957916,
+        "precision": 0.959839,
+        "recall": 0.956,
+        "support": 250
+      },
+      {
+        "category": "user_action",
+        "f1": 0.916844,
+        "precision": 0.981735,
+        "recall": 0.86,
+        "support": 250
+      },
+      {
+        "category": "workflow_error",
+        "f1": 0.869725,
+        "precision": 0.80339,
+        "recall": 0.948,
+        "support": 250
+      }
+    ],
+    "reliability": {
+      "calibrated": [
+        {
+          "accuracy": 0.0,
+          "confidence": 0.0,
+          "count": 0,
+          "gap": 0.0,
+          "lower": 0.0,
+          "share": 0.0,
+          "upper": 0.0667
+        },
+        {
+          "accuracy": 0.0,
+          "confidence": 0.0,
+          "count": 0,
+          "gap": 0.0,
+          "lower": 0.0667,
+          "share": 0.0,
+          "upper": 0.1333
+        },
+        {
+          "accuracy": 0.0,
+          "confidence": 0.1940254331584056,
+          "count": 3,
+          "gap": 0.1940254331584056,
+          "lower": 0.1333,
+          "share": 0.0015,
+          "upper": 0.2
+        },
+        {
+          "accuracy": 0.10810810810810811,
+          "confidence": 0.24304190340307355,
+          "count": 37,
+          "gap": 0.13493379529496544,
+          "lower": 0.2,
+          "share": 0.0185,
+          "upper": 0.2667
+        },
+        {
+          "accuracy": 0.3,
+          "confidence": 0.2840568678200737,
+          "count": 10,
+          "gap": 0.015943132179926267,
+          "lower": 0.2667,
+          "share": 0.005,
+          "upper": 0.3333
+        },
+        {
+          "accuracy": 0.5714285714285714,
+          "confidence": 0.3708428309401418,
+          "count": 14,
+          "gap": 0.2005857404884296,
+          "lower": 0.3333,
+          "share": 0.007,
+          "upper": 0.4
+        },
+        {
+          "accuracy": 0.1111111111111111,
+          "confidence": 0.4351247160280963,
+          "count": 9,
+          "gap": 0.3240136049169852,
+          "lower": 0.4,
+          "share": 0.0045,
+          "upper": 0.4667
+        },
+        {
+          "accuracy": 0.6428571428571429,
+          "confidence": 0.5080040956521434,
+          "count": 42,
+          "gap": 0.13485304720499947,
+          "lower": 0.4667,
+          "share": 0.021,
+          "upper": 0.5333
+        },
+        {
+          "accuracy": 0.6071428571428571,
+          "confidence": 0.5658380147969463,
+          "count": 56,
+          "gap": 0.04130484234591081,
+          "lower": 0.5333,
+          "share": 0.028,
+          "upper": 0.6
+        },
+        {
+          "accuracy": 0.7368421052631579,
+          "confidence": 0.6376199302090556,
+          "count": 38,
+          "gap": 0.09922217505410225,
+          "lower": 0.6,
+          "share": 0.019,
+          "upper": 0.6667
+        },
+        {
+          "accuracy": 0.7142857142857143,
+          "confidence": 0.7015075913705363,
+          "count": 70,
+          "gap": 0.012778122915177992,
+          "lower": 0.6667,
+          "share": 0.035,
+          "upper": 0.7333
+        },
+        {
+          "accuracy": 0.875,
+          "confidence": 0.7709770941266962,
+          "count": 72,
+          "gap": 0.10402290587330376,
+          "lower": 0.7333,
+          "share": 0.036,
+          "upper": 0.8
+        },
+        {
+          "accuracy": 0.9435483870967742,
+          "confidence": 0.8390755654150797,
+          "count": 124,
+          "gap": 0.10447282168169458,
+          "lower": 0.8,
+          "share": 0.062,
+          "upper": 0.8667
+        },
+        {
+          "accuracy": 0.9325153374233128,
+          "confidence": 0.9046770998217282,
+          "count": 163,
+          "gap": 0.02783823760158466,
+          "lower": 0.8667,
+          "share": 0.0815,
+          "upper": 0.9333
+        },
+        {
+          "accuracy": 0.9897209985315712,
+          "confidence": 0.9737962380030338,
+          "count": 1362,
+          "gap": 0.01592476052853742,
+          "lower": 0.9333,
+          "share": 0.681,
+          "upper": 1.0
+        }
+      ],
+      "confidence": [
+        {
+          "accuracy": 0.0,
+          "confidence": 0.0419620146917689,
+          "count": 10,
+          "gap": 0.0419620146917689,
+          "lower": 0.0,
+          "share": 0.0050916496945010185,
+          "upper": 0.0667
+        },
+        {
+          "accuracy": 0.125,
+          "confidence": 0.09165773063549609,
+          "count": 8,
+          "gap": 0.03334226936450391,
+          "lower": 0.0667,
+          "share": 0.004073319755600814,
+          "upper": 0.1333
+        },
+        {
+          "accuracy": 0.7272727272727273,
+          "confidence": 0.17431934415751135,
+          "count": 33,
+          "gap": 0.5529533831152159,
+          "lower": 0.1333,
+          "share": 0.01680244399185336,
+          "upper": 0.2
+        },
+        {
+          "accuracy": 0.7142857142857143,
+          "confidence": 0.2143761570722558,
+          "count": 7,
+          "gap": 0.49990955721345853,
+          "lower": 0.2,
+          "share": 0.003564154786150713,
+          "upper": 0.2667
+        },
+        {
+          "accuracy": 0.3333333333333333,
+          "confidence": 0.3061371388593898,
+          "count": 3,
+          "gap": 0.027196194473943502,
+          "lower": 0.2667,
+          "share": 0.0015274949083503055,
+          "upper": 0.3333
+        },
+        {
+          "accuracy": 1.0,
+          "confidence": 0.38710577691613385,
+          "count": 3,
+          "gap": 0.6128942230838661,
+          "lower": 0.3333,
+          "share": 0.0015274949083503055,
+          "upper": 0.4
+        },
+        {
+          "accuracy": 0.45454545454545453,
+          "confidence": 0.423908434599686,
+          "count": 11,
+          "gap": 0.030637019945768507,
+          "lower": 0.4,
+          "share": 0.00560081466395112,
+          "upper": 0.4667
+        },
+        {
+          "accuracy": 0.45,
+          "confidence": 0.5080753194029792,
+          "count": 20,
+          "gap": 0.05807531940297922,
+          "lower": 0.4667,
+          "share": 0.010183299389002037,
+          "upper": 0.5333
+        },
+        {
+          "accuracy": 0.7083333333333334,
+          "confidence": 0.5709866702352014,
+          "count": 48,
+          "gap": 0.13734666309813193,
+          "lower": 0.5333,
+          "share": 0.024439918533604887,
+          "upper": 0.6
+        },
+        {
+          "accuracy": 0.6792452830188679,
+          "confidence": 0.6302129650010738,
+          "count": 53,
+          "gap": 0.04903231801779406,
+          "lower": 0.6,
+          "share": 0.0269857433808554,
+          "upper": 0.6667
+        },
+        {
+          "accuracy": 0.6666666666666666,
+          "confidence": 0.6989766390141842,
+          "count": 60,
+          "gap": 0.032309972347517535,
+          "lower": 0.6667,
+          "share": 0.03054989816700611,
+          "upper": 0.7333
+        },
+        {
+          "accuracy": 0.845360824742268,
+          "confidence": 0.7689050132183518,
+          "count": 97,
+          "gap": 0.07645581152391623,
+          "lower": 0.7333,
+          "share": 0.04938900203665988,
+          "upper": 0.8
+        },
+        {
+          "accuracy": 0.9402985074626866,
+          "confidence": 0.8377848410653892,
+          "count": 134,
+          "gap": 0.10251366639729742,
+          "lower": 0.8,
+          "share": 0.06822810590631365,
+          "upper": 0.8667
+        },
+        {
+          "accuracy": 0.921875,
+          "confidence": 0.9048036919169534,
+          "count": 192,
+          "gap": 0.017071308083046577,
+          "lower": 0.8667,
+          "share": 0.09775967413441955,
+          "upper": 0.9333
+        },
+        {
+          "accuracy": 0.9968871595330739,
+          "confidence": 0.971072787510937,
+          "count": 1285,
+          "gap": 0.02581437202213699,
+          "lower": 0.9333,
+          "share": 0.6542769857433809,
+          "upper": 1.0
+        }
+      ]
+    },
+    "risk_coverage": [
+      {
+        "accuracy": 0.912,
+        "answered": 2000,
+        "coverage": 1.0,
+        "threshold": 0
+      },
+      {
+        "accuracy": 0.912,
+        "answered": 2000,
+        "coverage": 1.0,
+        "threshold": 2
+      },
+      {
+        "accuracy": 0.9143,
+        "answered": 1995,
+        "coverage": 0.9975,
+        "threshold": 4
+      },
+      {
+        "accuracy": 0.9161,
+        "answered": 1991,
+        "coverage": 0.9955,
+        "threshold": 6
+      },
+      {
+        "accuracy": 0.918,
+        "answered": 1987,
+        "coverage": 0.9935,
+        "threshold": 8
+      },
+      {
+        "accuracy": 0.9189,
+        "answered": 1985,
+        "coverage": 0.9925,
+        "threshold": 10
+      },
+      {
+        "accuracy": 0.9198,
+        "answered": 1983,
+        "coverage": 0.9915,
+        "threshold": 12
+      },
+      {
+        "accuracy": 0.9198,
+        "answered": 1982,
+        "coverage": 0.991,
+        "threshold": 14
+      },
+      {
+        "accuracy": 0.9202,
+        "answered": 1979,
+        "coverage": 0.9895,
+        "threshold": 16
+      },
+      {
+        "accuracy": 0.9225,
+        "answered": 1961,
+        "coverage": 0.9805,
+        "threshold": 18
+      },
+      {
+        "accuracy": 0.923,
+        "answered": 1949,
+        "coverage": 0.9745,
+        "threshold": 20
+      },
+      {
+        "accuracy": 0.9233,
+        "answered": 1943,
+        "coverage": 0.9715,
+        "threshold": 22
+      },
+      {
+        "accuracy": 0.9238,
+        "answered": 1942,
+        "coverage": 0.971,
+        "threshold": 24
+      },
+      {
+        "accuracy": 0.9281,
+        "answered": 1933,
+        "coverage": 0.9665,
+        "threshold": 26
+      },
+      {
+        "accuracy": 0.931,
+        "answered": 1927,
+        "coverage": 0.9635,
+        "threshold": 28
+      },
+      {
+        "accuracy": 0.9363,
+        "answered": 1916,
+        "coverage": 0.958,
+        "threshold": 30
+      },
+      {
+        "accuracy": 0.9393,
+        "answered": 1910,
+        "coverage": 0.955,
+        "threshold": 32
+      },
+      {
+        "accuracy": 0.9402,
+        "answered": 1907,
+        "coverage": 0.9535,
+        "threshold": 34
+      },
+      {
+        "accuracy": 0.9407,
+        "answered": 1906,
+        "coverage": 0.953,
+        "threshold": 36
+      },
+      {
+        "accuracy": 0.9407,
+        "answered": 1905,
+        "coverage": 0.9525,
+        "threshold": 38
+      },
+      {
+        "accuracy": 0.9406,
+        "answered": 1903,
+        "coverage": 0.9515,
+        "threshold": 40
+      },
+      {
+        "accuracy": 0.9425,
+        "answered": 1896,
+        "coverage": 0.948,
+        "threshold": 42
+      },
+      {
+        "accuracy": 0.944,
+        "answered": 1892,
+        "coverage": 0.946,
+        "threshold": 44
+      },
+      {
+        "accuracy": 0.9444,
+        "answered": 1890,
+        "coverage": 0.945,
+        "threshold": 46
+      },
+      {
+        "accuracy": 0.9449,
+        "answered": 1888,
+        "coverage": 0.944,
+        "threshold": 48
+      },
+      {
+        "accuracy": 0.9479,
+        "answered": 1881,
+        "coverage": 0.9405,
+        "threshold": 50
+      },
+      {
+        "accuracy": 0.9483,
+        "answered": 1877,
+        "coverage": 0.9385,
+        "threshold": 52
+      },
+      {
+        "accuracy": 0.9513,
+        "answered": 1867,
+        "coverage": 0.9335,
+        "threshold": 54
+      },
+      {
+        "accuracy": 0.953,
+        "answered": 1853,
+        "coverage": 0.9265,
+        "threshold": 56
+      },
+      {
+        "accuracy": 0.9554,
+        "answered": 1839,
+        "coverage": 0.9195,
+        "threshold": 58
+      },
+      {
+        "accuracy": 0.9566,
+        "answered": 1821,
+        "coverage": 0.9105,
+        "threshold": 60
+      },
+      {
+        "accuracy": 0.9594,
+        "answered": 1800,
+        "coverage": 0.9,
+        "threshold": 62
+      },
+      {
+        "accuracy": 0.9625,
+        "answered": 1786,
+        "coverage": 0.893,
+        "threshold": 64
+      },
+      {
+        "accuracy": 0.9634,
+        "answered": 1775,
+        "coverage": 0.8875,
+        "threshold": 66
+      },
+      {
+        "accuracy": 0.9681,
+        "answered": 1753,
+        "coverage": 0.8765,
+        "threshold": 68
+      },
+      {
+        "accuracy": 0.9684,
+        "answered": 1738,
+        "coverage": 0.869,
+        "threshold": 70
+      },
+      {
+        "accuracy": 0.9732,
+        "answered": 1716,
+        "coverage": 0.858,
+        "threshold": 72
+      },
+      {
+        "accuracy": 0.9765,
+        "answered": 1700,
+        "coverage": 0.85,
+        "threshold": 74
+      },
+      {
+        "accuracy": 0.9774,
+        "answered": 1681,
+        "coverage": 0.8405,
+        "threshold": 76
+      },
+      {
+        "accuracy": 0.9823,
+        "answered": 1639,
+        "coverage": 0.8195,
+        "threshold": 78
+      },
+      {
+        "accuracy": 0.9832,
+        "answered": 1611,
+        "coverage": 0.8055,
+        "threshold": 80
+      },
+      {
+        "accuracy": 0.9849,
+        "answered": 1588,
+        "coverage": 0.794,
+        "threshold": 82
+      },
+      {
+        "accuracy": 0.9858,
+        "answered": 1546,
+        "coverage": 0.773,
+        "threshold": 84
+      },
+      {
+        "accuracy": 0.9866,
+        "answered": 1488,
+        "coverage": 0.744,
+        "threshold": 86
+      },
+      {
+        "accuracy": 0.9883,
+        "answered": 1448,
+        "coverage": 0.724,
+        "threshold": 88
+      },
+      {
+        "accuracy": 0.9915,
+        "answered": 1408,
+        "coverage": 0.704,
+        "threshold": 90
+      },
+      {
+        "accuracy": 0.9948,
+        "answered": 1338,
+        "coverage": 0.669,
+        "threshold": 92
+      },
+      {
+        "accuracy": 0.9984,
+        "answered": 1244,
+        "coverage": 0.622,
+        "threshold": 94
+      },
+      {
+        "accuracy": 0.9982,
+        "answered": 1105,
+        "coverage": 0.5525,
+        "threshold": 96
+      },
+      {
+        "accuracy": 1.0,
+        "answered": 152,
+        "coverage": 0.076,
+        "threshold": 98
+      },
+      {
+        "accuracy": null,
+        "answered": 0,
+        "coverage": 0.0,
+        "threshold": 100
+      }
+    ],
+    "roc_pr": {
+      "api_failure": {
+        "auc": 0.994379,
+        "average_precision": 0.966949,
+        "pr": [
+          [
+            1.0,
+            0.125
+          ],
+          [
+            1.0,
+            0.13572
+          ],
+          [
+            1.0,
+            0.13928
+          ],
+          [
+            1.0,
+            0.14343
+          ],
+          [
+            1.0,
+            0.14767
+          ],
+          [
+            1.0,
+            0.15198
+          ],
+          [
+            1.0,
+            0.15654
+          ],
+          [
+            1.0,
+            0.1615
+          ],
+          [
+            1.0,
+            0.16678
+          ],
+          [
+            1.0,
+            0.17218
+          ],
+          [
+            1.0,
+            0.17794
+          ],
+          [
+            1.0,
+            0.18409
+          ],
+          [
+            1.0,
+            0.19142
+          ],
+          [
+            1.0,
+            0.1992
+          ],
+          [
+            1.0,
+            0.20695
+          ],
+          [
+            1.0,
+            0.21645
+          ],
+          [
+            1.0,
+            0.22665
+          ],
+          [
+            1.0,
+            0.23719
+          ],
+          [
+            1.0,
+            0.24851
+          ],
+          [
+            1.0,
+            0.26233
+          ],
+          [
+            1.0,
+            0.27655
+          ],
+          [
+            1.0,
+            0.29138
+          ],
+          [
+            1.0,
+            0.30788
+          ],
+          [
+            1.0,
+            0.3268
+          ],
+          [
+            1.0,
+            0.34771
+          ],
+          [
+            1.0,
+            0.37202
+          ],
+          [
+            1.0,
+            0.4
+          ],
+          [
+            1.0,
+            0.43253
+          ],
+          [
+            1.0,
+            0.47259
+          ],
+          [
+            1.0,
+            0.51975
+          ],
+          [
+            1.0,
+            0.57604
+          ],
+          [
+            0.988,
+            0.6366
+          ],
+          [
+            0.984,
+            0.72141
+          ],
+          [
+            0.936,
+            0.79592
+          ],
+          [
+            0.884,
+            0.89113
+          ],
+          [
+            0.78,
+            0.96059
+          ],
+          [
+            0.624,
+            1.0
+          ],
+          [
+            0.428,
+            1.0
+          ],
+          [
+            0.204,
+            1.0
+          ],
+          [
+            0.0,
+            1.0
+          ]
+        ],
+        "roc": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.092
+          ],
+          [
+            0.0,
+            0.208
+          ],
+          [
+            0.0,
+            0.304
+          ],
+          [
+            0.0,
+            0.428
+          ],
+          [
+            0.0,
+            0.584
+          ],
+          [
+            0.00286,
+            0.736
+          ],
+          [
+            0.00743,
+            0.84
+          ],
+          [
+            0.00971,
+            0.856
+          ],
+          [
+            0.01486,
+            0.872
+          ],
+          [
+            0.02171,
+            0.892
+          ],
+          [
+            0.02914,
+            0.92
+          ],
+          [
+            0.03886,
+            0.944
+          ],
+          [
+            0.04286,
+            0.972
+          ],
+          [
+            0.04629,
+            0.98
+          ],
+          [
+            0.08171,
+            0.988
+          ],
+          [
+            0.09657,
+            1.0
+          ],
+          [
+            0.15657,
+            1.0
+          ],
+          [
+            0.19714,
+            1.0
+          ],
+          [
+            0.26286,
+            1.0
+          ],
+          [
+            0.38914,
+            1.0
+          ],
+          [
+            0.42114,
+            1.0
+          ],
+          [
+            0.42971,
+            1.0
+          ],
+          [
+            0.45486,
+            1.0
+          ],
+          [
+            0.50286,
+            1.0
+          ],
+          [
+            0.51543,
+            1.0
+          ],
+          [
+            0.53543,
+            1.0
+          ],
+          [
+            0.54743,
+            1.0
+          ],
+          [
+            0.58343,
+            1.0
+          ],
+          [
+            0.60686,
+            1.0
+          ],
+          [
+            0.63029,
+            1.0
+          ],
+          [
+            0.69029,
+            1.0
+          ],
+          [
+            0.73886,
+            1.0
+          ],
+          [
+            0.75371,
+            1.0
+          ],
+          [
+            0.776,
+            1.0
+          ],
+          [
+            0.82057,
+            1.0
+          ],
+          [
+            0.85829,
+            1.0
+          ],
+          [
+            0.87829,
+            1.0
+          ],
+          [
+            0.91029,
+            1.0
+          ],
+          [
+            1.0,
+            1.0
+          ]
+        ]
+      },
+      "database_error": {
+        "auc": 0.947401,
+        "average_precision": 0.862102,
+        "pr": [
+          [
+            1.0,
+            0.125
+          ],
+          [
+            1.0,
+            0.14934
+          ],
+          [
+            0.996,
+            0.15239
+          ],
+          [
+            0.996,
+            0.15651
+          ],
+          [
+            0.996,
+            0.16328
+          ],
+          [
+            0.996,
+            0.17364
+          ],
+          [
+            0.996,
+            0.18057
+          ],
+          [
+            0.996,
+            0.19008
+          ],
+          [
+            0.996,
+            0.19606
+          ],
+          [
+            0.996,
+            0.20327
+          ],
+          [
+            0.988,
+            0.21111
+          ],
+          [
+            0.988,
+            0.21878
+          ],
+          [
+            0.988,
+            0.22744
+          ],
+          [
+            0.988,
+            0.2375
+          ],
+          [
+            0.988,
+            0.24799
+          ],
+          [
+            0.984,
+            0.25759
+          ],
+          [
+            0.964,
+            0.26339
+          ],
+          [
+            0.964,
+            0.27574
+          ],
+          [
+            0.956,
+            0.29506
+          ],
+          [
+            0.948,
+            0.30859
+          ],
+          [
+            0.912,
+            0.31148
+          ],
+          [
+            0.9,
+            0.33186
+          ],
+          [
+            0.88,
+            0.34268
+          ],
+          [
+            0.872,
+            0.36394
+          ],
+          [
+            0.872,
+            0.39068
+          ],
+          [
+            0.872,
+            0.41762
+          ],
+          [
+            0.868,
+            0.45114
+          ],
+          [
+            0.852,
+            0.47865
+          ],
+          [
+            0.852,
+            0.52078
+          ],
+          [
+            0.828,
+            0.55946
+          ],
+          [
+            0.808,
+            0.61585
+          ],
+          [
+            0.804,
+            0.7028
+          ],
+          [
+            0.788,
+            0.78175
+          ],
+          [
+            0.748,
+            0.89474
+          ],
+          [
+            0.68,
+            0.97701
+          ],
+          [
+            0.548,
+            0.98561
+          ],
+          [
+            0.416,
+            1.0
+          ],
+          [
+            0.28,
+            1.0
+          ],
+          [
+            0.144,
+            1.0
+          ],
+          [
+            0.0,
+            1.0
+          ]
+        ],
+        "roc": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.00171,
+            0.608
+          ],
+          [
+            0.00629,
+            0.716
+          ],
+          [
+            0.01257,
+            0.748
+          ],
+          [
+            0.024,
+            0.768
+          ],
+          [
+            0.03257,
+            0.792
+          ],
+          [
+            0.05657,
+            0.808
+          ],
+          [
+            0.07886,
+            0.812
+          ],
+          [
+            0.09429,
+            0.828
+          ],
+          [
+            0.11086,
+            0.84
+          ],
+          [
+            0.148,
+            0.86
+          ],
+          [
+            0.16229,
+            0.868
+          ],
+          [
+            0.19771,
+            0.872
+          ],
+          [
+            0.22343,
+            0.872
+          ],
+          [
+            0.23829,
+            0.88
+          ],
+          [
+            0.26286,
+            0.912
+          ],
+          [
+            0.28686,
+            0.912
+          ],
+          [
+            0.29829,
+            0.944
+          ],
+          [
+            0.32343,
+            0.948
+          ],
+          [
+            0.33257,
+            0.964
+          ],
+          [
+            0.36,
+            0.964
+          ],
+          [
+            0.38286,
+            0.964
+          ],
+          [
+            0.40629,
+            0.984
+          ],
+          [
+            0.42914,
+            0.988
+          ],
+          [
+            0.45543,
+            0.988
+          ],
+          [
+            0.47714,
+            0.988
+          ],
+          [
+            0.512,
+            0.988
+          ],
+          [
+            0.54057,
+            0.996
+          ],
+          [
+            0.56457,
+            0.996
+          ],
+          [
+            0.59029,
+            0.996
+          ],
+          [
+            0.61943,
+            0.996
+          ],
+          [
+            0.64857,
+            0.996
+          ],
+          [
+            0.67143,
+            0.996
+          ],
+          [
+            0.69429,
+            0.996
+          ],
+          [
+            0.724,
+            0.996
+          ],
+          [
+            0.74743,
+            0.996
+          ],
+          [
+            0.77143,
+            0.996
+          ],
+          [
+            0.788,
+            0.996
+          ],
+          [
+            0.81371,
+            1.0
+          ],
+          [
+            1.0,
+            1.0
+          ]
+        ]
+      },
+      "login_failure": {
+        "auc": 0.999159,
+        "average_precision": 0.994756,
+        "pr": [
+          [
+            1.0,
+            0.125
+          ],
+          [
+            1.0,
+            0.16098
+          ],
+          [
+            1.0,
+            0.16578
+          ],
+          [
+            1.0,
+            0.17042
+          ],
+          [
+            1.0,
+            0.17756
+          ],
+          [
+            1.0,
+            0.18546
+          ],
+          [
+            1.0,
+            0.1944
+          ],
+          [
+            1.0,
+            0.2021
+          ],
+          [
+            1.0,
+            0.20868
+          ],
+          [
+            1.0,
+            0.21645
+          ],
+          [
+            1.0,
+            0.22748
+          ],
+          [
+            1.0,
+            0.23585
+          ],
+          [
+            1.0,
+            0.24462
+          ],
+          [
+            1.0,
+            0.25641
+          ],
+          [
+            1.0,
+            0.26738
+          ],
+          [
+            1.0,
+            0.27902
+          ],
+          [
+            1.0,
+            0.29206
+          ],
+          [
+            1.0,
+            0.30451
+          ],
+          [
+            1.0,
+            0.3201
+          ],
+          [
+            1.0,
+            0.33467
+          ],
+          [
+            1.0,
+            0.35411
+          ],
+          [
+            1.0,
+            0.37425
+          ],
+          [
+            1.0,
+            0.39557
+          ],
+          [
+            1.0,
+            0.42017
+          ],
+          [
+            1.0,
+            0.45045
+          ],
+          [
+            1.0,
+            0.48263
+          ],
+          [
+            1.0,
+            0.51653
+          ],
+          [
+            1.0,
+            0.57737
+          ],
+          [
+            1.0,
+            0.63452
+          ],
+          [
+            1.0,
+            0.69832
+          ],
+          [
+            0.996,
+            0.7709
+          ],
+          [
+            0.988,
+            0.85764
+          ],
+          [
+            0.976,
+            0.96825
+          ],
+          [
+            0.856,
+            0.99535
+          ],
+          [
+            0.712,
+            1.0
+          ],
+          [
+            0.564,
+            1.0
+          ],
+          [
+            0.42,
+            1.0
+          ],
+          [
+            0.284,
+            1.0
+          ],
+          [
+            0.136,
+            1.0
+          ],
+          [
+            0.0,
+            1.0
+          ]
+        ],
+        "roc": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.24
+          ],
+          [
+            0.0,
+            0.616
+          ],
+          [
+            0.0,
+            0.792
+          ],
+          [
+            0.00229,
+            0.908
+          ],
+          [
+            0.00457,
+            0.968
+          ],
+          [
+            0.016,
+            0.988
+          ],
+          [
+            0.03143,
+            0.996
+          ],
+          [
+            0.07771,
+            1.0
+          ],
+          [
+            0.09829,
+            1.0
+          ],
+          [
+            0.13714,
+            1.0
+          ],
+          [
+            0.17657,
+            1.0
+          ],
+          [
+            0.19657,
+            1.0
+          ],
+          [
+            0.24286,
+            1.0
+          ],
+          [
+            0.27086,
+            1.0
+          ],
+          [
+            0.30343,
+            1.0
+          ],
+          [
+            0.33543,
+            1.0
+          ],
+          [
+            0.36686,
+            1.0
+          ],
+          [
+            0.38743,
+            1.0
+          ],
+          [
+            0.40686,
+            1.0
+          ],
+          [
+            0.42571,
+            1.0
+          ],
+          [
+            0.44114,
+            1.0
+          ],
+          [
+            0.48057,
+            1.0
+          ],
+          [
+            0.49714,
+            1.0
+          ],
+          [
+            0.51029,
+            1.0
+          ],
+          [
+            0.52457,
+            1.0
+          ],
+          [
+            0.54743,
+            1.0
+          ],
+          [
+            0.57086,
+            1.0
+          ],
+          [
+            0.58629,
+            1.0
+          ],
+          [
+            0.604,
+            1.0
+          ],
+          [
+            0.62114,
+            1.0
+          ],
+          [
+            0.64457,
+            1.0
+          ],
+          [
+            0.66,
+            1.0
+          ],
+          [
+            0.67029,
+            1.0
+          ],
+          [
+            0.684,
+            1.0
+          ],
+          [
+            0.69543,
+            1.0
+          ],
+          [
+            0.71543,
+            1.0
+          ],
+          [
+            0.72686,
+            1.0
+          ],
+          [
+            0.74686,
+            1.0
+          ],
+          [
+            1.0,
+            1.0
+          ]
+        ]
+      },
+      "payment_issue": {
+        "auc": 0.999938,
+        "average_precision": 0.999574,
+        "pr": [
+          [
+            1.0,
+            0.125
+          ],
+          [
+            1.0,
+            0.15291
+          ],
+          [
+            1.0,
+            0.15723
+          ],
+          [
+            1.0,
+            0.16171
+          ],
+          [
+            1.0,
+            0.16622
+          ],
+          [
+            1.0,
+            0.17123
+          ],
+          [
+            1.0,
+            0.17643
+          ],
+          [
+            1.0,
+            0.18248
+          ],
+          [
+            1.0,
+            0.18882
+          ],
+          [
+            1.0,
+            0.19501
+          ],
+          [
+            1.0,
+            0.2021
+          ],
+          [
+            1.0,
+            0.20973
+          ],
+          [
+            1.0,
+            0.21796
+          ],
+          [
+            1.0,
+            0.22707
+          ],
+          [
+            1.0,
+            0.23652
+          ],
+          [
+            1.0,
+            0.24655
+          ],
+          [
+            1.0,
+            0.25667
+          ],
+          [
+            1.0,
+            0.26853
+          ],
+          [
+            1.0,
+            0.28153
+          ],
+          [
+            1.0,
+            0.29586
+          ],
+          [
+            1.0,
+            0.31133
+          ],
+          [
+            1.0,
+            0.32765
+          ],
+          [
+            1.0,
+            0.34771
+          ],
+          [
+            1.0,
+            0.36982
+          ],
+          [
+            1.0,
+            0.39557
+          ],
+          [
+            1.0,
+            0.42445
+          ],
+          [
+            1.0,
+            0.45704
+          ],
+          [
+            1.0,
+            0.49407
+          ],
+          [
+            1.0,
+            0.53996
+          ],
+          [
+            1.0,
+            0.59242
+          ],
+          [
+            1.0,
+            0.65445
+          ],
+          [
+            1.0,
+            0.73746
+          ],
+          [
+            1.0,
+            0.83893
+          ],
+          [
+            1.0,
+            0.97276
+          ],
+          [
+            0.864,
+            1.0
+          ],
+          [
+            0.676,
+            1.0
+          ],
+          [
+            0.512,
+            1.0
+          ],
+          [
+            0.344,
+            1.0
+          ],
+          [
+            0.184,
+            1.0
+          ],
+          [
+            0.0,
+            1.0
+          ]
+        ],
+        "roc": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.104
+          ],
+          [
+            0.0,
+            0.176
+          ],
+          [
+            0.0,
+            0.648
+          ],
+          [
+            0.0,
+            0.796
+          ],
+          [
+            0.0,
+            0.868
+          ],
+          [
+            0.00114,
+            0.984
+          ],
+          [
+            0.004,
+            0.996
+          ],
+          [
+            0.02914,
+            1.0
+          ],
+          [
+            0.13029,
+            1.0
+          ],
+          [
+            0.14457,
+            1.0
+          ],
+          [
+            0.20914,
+            1.0
+          ],
+          [
+            0.21943,
+            1.0
+          ],
+          [
+            0.22629,
+            1.0
+          ],
+          [
+            0.24629,
+            1.0
+          ],
+          [
+            0.27771,
+            1.0
+          ],
+          [
+            0.32114,
+            1.0
+          ],
+          [
+            0.34057,
+            1.0
+          ],
+          [
+            0.36343,
+            1.0
+          ],
+          [
+            0.39371,
+            1.0
+          ],
+          [
+            0.43886,
+            1.0
+          ],
+          [
+            0.47486,
+            1.0
+          ],
+          [
+            0.48971,
+            1.0
+          ],
+          [
+            0.50686,
+            1.0
+          ],
+          [
+            0.52286,
+            1.0
+          ],
+          [
+            0.532,
+            1.0
+          ],
+          [
+            0.54571,
+            1.0
+          ],
+          [
+            0.58229,
+            1.0
+          ],
+          [
+            0.59829,
+            1.0
+          ],
+          [
+            0.62171,
+            1.0
+          ],
+          [
+            0.63486,
+            1.0
+          ],
+          [
+            0.65371,
+            1.0
+          ],
+          [
+            0.66286,
+            1.0
+          ],
+          [
+            0.68,
+            1.0
+          ],
+          [
+            0.696,
+            1.0
+          ],
+          [
+            0.72286,
+            1.0
+          ],
+          [
+            0.76343,
+            1.0
+          ],
+          [
+            0.776,
+            1.0
+          ],
+          [
+            0.79943,
+            1.0
+          ],
+          [
+            1.0,
+            1.0
+          ]
+        ]
+      },
+      "resource_usage": {
+        "auc": 0.999554,
+        "average_precision": 0.99707,
+        "pr": [
+          [
+            1.0,
+            0.125
+          ],
+          [
+            1.0,
+            0.14384
+          ],
+          [
+            1.0,
+            0.14775
+          ],
+          [
+            1.0,
+            0.15244
+          ],
+          [
+            1.0,
+            0.15684
+          ],
+          [
+            1.0,
+            0.1616
+          ],
+          [
+            1.0,
+            0.16656
+          ],
+          [
+            1.0,
+            0.17194
+          ],
+          [
+            1.0,
+            0.17743
+          ],
+          [
+            1.0,
+            0.18342
+          ],
+          [
+            1.0,
+            0.18983
+          ],
+          [
+            1.0,
+            0.1967
+          ],
+          [
+            1.0,
+            0.20408
+          ],
+          [
+            1.0,
+            0.21259
+          ],
+          [
+            1.0,
+            0.22163
+          ],
+          [
+            1.0,
+            0.23041
+          ],
+          [
+            1.0,
+            0.24038
+          ],
+          [
+            1.0,
+            0.25126
+          ],
+          [
+            1.0,
+            0.26288
+          ],
+          [
+            1.0,
+            0.27624
+          ],
+          [
+            1.0,
+            0.29002
+          ],
+          [
+            1.0,
+            0.30864
+          ],
+          [
+            1.0,
+            0.32852
+          ],
+          [
+            1.0,
+            0.35112
+          ],
+          [
+            1.0,
+            0.37538
+          ],
+          [
+            1.0,
+            0.40323
+          ],
+          [
+            1.0,
+            0.43403
+          ],
+          [
+            1.0,
+            0.46904
+          ],
+          [
+            1.0,
+            0.5102
+          ],
+          [
+            1.0,
+            0.56054
+          ],
+          [
+            1.0,
+            0.62189
+          ],
+          [
+            1.0,
+            0.70028
+          ],
+          [
+            0.996,
+            0.79048
+          ],
+          [
+            0.992,
+            0.91176
+          ],
+          [
+            0.896,
+            0.99556
+          ],
+          [
+            0.728,
+            1.0
+          ],
+          [
+            0.544,
+            1.0
+          ],
+          [
+            0.372,
+            1.0
+          ],
+          [
+            0.188,
+            1.0
+          ],
+          [
+            0.0,
+            1.0
+          ]
+        ],
+        "roc": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.064
+          ],
+          [
+            0.0,
+            0.212
+          ],
+          [
+            0.0,
+            0.372
+          ],
+          [
+            0.0,
+            0.66
+          ],
+          [
+            0.00057,
+            0.896
+          ],
+          [
+            0.00114,
+            0.948
+          ],
+          [
+            0.00286,
+            0.988
+          ],
+          [
+            0.04057,
+            0.996
+          ],
+          [
+            0.08686,
+            1.0
+          ],
+          [
+            0.13314,
+            1.0
+          ],
+          [
+            0.21714,
+            1.0
+          ],
+          [
+            0.23486,
+            1.0
+          ],
+          [
+            0.25543,
+            1.0
+          ],
+          [
+            0.28343,
+            1.0
+          ],
+          [
+            0.30857,
+            1.0
+          ],
+          [
+            0.31714,
+            1.0
+          ],
+          [
+            0.33029,
+            1.0
+          ],
+          [
+            0.34629,
+            1.0
+          ],
+          [
+            0.37886,
+            1.0
+          ],
+          [
+            0.40914,
+            1.0
+          ],
+          [
+            0.43143,
+            1.0
+          ],
+          [
+            0.46971,
+            1.0
+          ],
+          [
+            0.51086,
+            1.0
+          ],
+          [
+            0.53429,
+            1.0
+          ],
+          [
+            0.54914,
+            1.0
+          ],
+          [
+            0.59486,
+            1.0
+          ],
+          [
+            0.62171,
+            1.0
+          ],
+          [
+            0.63771,
+            1.0
+          ],
+          [
+            0.67886,
+            1.0
+          ],
+          [
+            0.69371,
+            1.0
+          ],
+          [
+            0.70914,
+            1.0
+          ],
+          [
+            0.744,
+            1.0
+          ],
+          [
+            0.75829,
+            1.0
+          ],
+          [
+            0.78571,
+            1.0
+          ],
+          [
+            0.80629,
+            1.0
+          ],
+          [
+            0.82171,
+            1.0
+          ],
+          [
+            0.84343,
+            1.0
+          ],
+          [
+            0.86171,
+            1.0
+          ],
+          [
+            1.0,
+            1.0
+          ]
+        ]
+      },
+      "security_alert": {
+        "auc": 0.997568,
+        "average_precision": 0.984218,
+        "pr": [
+          [
+            1.0,
+            0.125
+          ],
+          [
+            1.0,
+            0.15995
+          ],
+          [
+            1.0,
+            0.16447
+          ],
+          [
+            1.0,
+            0.16892
+          ],
+          [
+            1.0,
+            0.17373
+          ],
+          [
+            1.0,
+            0.17934
+          ],
+          [
+            1.0,
+            0.1845
+          ],
+          [
+            1.0,
+            0.19011
+          ],
+          [
+            1.0,
+            0.19608
+          ],
+          [
+            1.0,
+            0.20227
+          ],
+          [
+            1.0,
+            0.20886
+          ],
+          [
+            1.0,
+            0.21739
+          ],
+          [
+            1.0,
+            0.22584
+          ],
+          [
+            1.0,
+            0.23496
+          ],
+          [
+            1.0,
+            0.24366
+          ],
+          [
+            1.0,
+            0.25381
+          ],
+          [
+            1.0,
+            0.26427
+          ],
+          [
+            1.0,
+            0.27563
+          ],
+          [
+            1.0,
+            0.28868
+          ],
+          [
+            1.0,
+            0.3034
+          ],
+          [
+            1.0,
+            0.32051
+          ],
+          [
+            1.0,
+            0.33967
+          ],
+          [
+            1.0,
+            0.36284
+          ],
+          [
+            1.0,
+            0.38402
+          ],
+          [
+            1.0,
+            0.40917
+          ],
+          [
+            1.0,
+            0.4363
+          ],
+          [
+            1.0,
+            0.46816
+          ],
+          [
+            1.0,
+            0.5071
+          ],
+          [
+            1.0,
+            0.55066
+          ],
+          [
+            1.0,
+            0.6068
+          ],
+          [
+            1.0,
+            0.67568
+          ],
+          [
+            0.996,
+            0.76615
+          ],
+          [
+            0.972,
+            0.85563
+          ],
+          [
+            0.884,
+            0.91322
+          ],
+          [
+            0.808,
+            1.0
+          ],
+          [
+            0.648,
+            1.0
+          ],
+          [
+            0.492,
+            1.0
+          ],
+          [
+            0.336,
+            1.0
+          ],
+          [
+            0.168,
+            1.0
+          ],
+          [
+            0.0,
+            1.0
+          ]
+        ],
+        "roc": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.132
+          ],
+          [
+            0.0,
+            0.32
+          ],
+          [
+            0.0,
+            0.62
+          ],
+          [
+            0.00343,
+            0.848
+          ],
+          [
+            0.00914,
+            0.864
+          ],
+          [
+            0.01314,
+            0.944
+          ],
+          [
+            0.02171,
+            0.964
+          ],
+          [
+            0.024,
+            0.988
+          ],
+          [
+            0.032,
+            0.992
+          ],
+          [
+            0.052,
+            1.0
+          ],
+          [
+            0.07543,
+            1.0
+          ],
+          [
+            0.088,
+            1.0
+          ],
+          [
+            0.11086,
+            1.0
+          ],
+          [
+            0.15429,
+            1.0
+          ],
+          [
+            0.17371,
+            1.0
+          ],
+          [
+            0.25486,
+            1.0
+          ],
+          [
+            0.26914,
+            1.0
+          ],
+          [
+            0.284,
+            1.0
+          ],
+          [
+            0.30057,
+            1.0
+          ],
+          [
+            0.312,
+            1.0
+          ],
+          [
+            0.324,
+            1.0
+          ],
+          [
+            0.34114,
+            1.0
+          ],
+          [
+            0.36857,
+            1.0
+          ],
+          [
+            0.38057,
+            1.0
+          ],
+          [
+            0.43486,
+            1.0
+          ],
+          [
+            0.48114,
+            1.0
+          ],
+          [
+            0.49657,
+            1.0
+          ],
+          [
+            0.50971,
+            1.0
+          ],
+          [
+            0.52114,
+            1.0
+          ],
+          [
+            0.52971,
+            1.0
+          ],
+          [
+            0.56514,
+            1.0
+          ],
+          [
+            0.612,
+            1.0
+          ],
+          [
+            0.65771,
+            1.0
+          ],
+          [
+            0.67429,
+            1.0
+          ],
+          [
+            0.68514,
+            1.0
+          ],
+          [
+            0.70686,
+            1.0
+          ],
+          [
+            0.74343,
+            1.0
+          ],
+          [
+            0.75257,
+            1.0
+          ],
+          [
+            1.0,
+            1.0
+          ]
+        ]
+      },
+      "user_action": {
+        "auc": 0.996955,
+        "average_precision": 0.98225,
+        "pr": [
+          [
+            1.0,
+            0.125
+          ],
+          [
+            1.0,
+            0.15944
+          ],
+          [
+            1.0,
+            0.16361
+          ],
+          [
+            1.0,
+            0.16846
+          ],
+          [
+            1.0,
+            0.17385
+          ],
+          [
+            1.0,
+            0.17934
+          ],
+          [
+            1.0,
+            0.18532
+          ],
+          [
+            1.0,
+            0.19128
+          ],
+          [
+            1.0,
+            0.19716
+          ],
+          [
+            1.0,
+            0.20375
+          ],
+          [
+            1.0,
+            0.21079
+          ],
+          [
+            1.0,
+            0.21834
+          ],
+          [
+            1.0,
+            0.22624
+          ],
+          [
+            1.0,
+            0.23563
+          ],
+          [
+            1.0,
+            0.2451
+          ],
+          [
+            1.0,
+            0.25615
+          ],
+          [
+            1.0,
+            0.26652
+          ],
+          [
+            1.0,
+            0.28027
+          ],
+          [
+            1.0,
+            0.29412
+          ],
+          [
+            1.0,
+            0.30941
+          ],
+          [
+            1.0,
+            0.32468
+          ],
+          [
+            1.0,
+            0.342
+          ],
+          [
+            1.0,
+            0.36284
+          ],
+          [
+            1.0,
+            0.38521
+          ],
+          [
+            1.0,
+            0.41051
+          ],
+          [
+            1.0,
+            0.44405
+          ],
+          [
+            1.0,
+            0.4771
+          ],
+          [
+            1.0,
+            0.5144
+          ],
+          [
+            1.0,
+            0.55804
+          ],
+          [
+            1.0,
+            0.60976
+          ],
+          [
+            0.992,
+            0.6776
+          ],
+          [
+            0.984,
+            0.75229
+          ],
+          [
+            0.956,
+            0.82699
+          ],
+          [
+            0.92,
+            0.93117
+          ],
+          [
+            0.816,
+            0.99512
+          ],
+          [
+            0.648,
+            0.99387
+          ],
+          [
+            0.492,
+            1.0
+          ],
+          [
+            0.328,
+            1.0
+          ],
+          [
+            0.164,
+            1.0
+          ],
+          [
+            0.0,
+            1.0
+          ]
+        ],
+        "roc": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.208
+          ],
+          [
+            0.0,
+            0.332
+          ],
+          [
+            0.0,
+            0.492
+          ],
+          [
+            0.00057,
+            0.728
+          ],
+          [
+            0.00057,
+            0.816
+          ],
+          [
+            0.00229,
+            0.912
+          ],
+          [
+            0.00857,
+            0.92
+          ],
+          [
+            0.01429,
+            0.932
+          ],
+          [
+            0.01943,
+            0.94
+          ],
+          [
+            0.02343,
+            0.948
+          ],
+          [
+            0.03314,
+            0.96
+          ],
+          [
+            0.036,
+            0.98
+          ],
+          [
+            0.06457,
+            0.988
+          ],
+          [
+            0.07829,
+            0.996
+          ],
+          [
+            0.15886,
+            1.0
+          ],
+          [
+            0.196,
+            1.0
+          ],
+          [
+            0.21714,
+            1.0
+          ],
+          [
+            0.23543,
+            1.0
+          ],
+          [
+            0.272,
+            1.0
+          ],
+          [
+            0.33314,
+            1.0
+          ],
+          [
+            0.36229,
+            1.0
+          ],
+          [
+            0.37543,
+            1.0
+          ],
+          [
+            0.41829,
+            1.0
+          ],
+          [
+            0.43714,
+            1.0
+          ],
+          [
+            0.45657,
+            1.0
+          ],
+          [
+            0.47543,
+            1.0
+          ],
+          [
+            0.49657,
+            1.0
+          ],
+          [
+            0.53257,
+            1.0
+          ],
+          [
+            0.55486,
+            1.0
+          ],
+          [
+            0.57029,
+            1.0
+          ],
+          [
+            0.61829,
+            1.0
+          ],
+          [
+            0.64286,
+            1.0
+          ],
+          [
+            0.66114,
+            1.0
+          ],
+          [
+            0.676,
+            1.0
+          ],
+          [
+            0.69314,
+            1.0
+          ],
+          [
+            0.70114,
+            1.0
+          ],
+          [
+            0.71257,
+            1.0
+          ],
+          [
+            0.72514,
+            1.0
+          ],
+          [
+            1.0,
+            1.0
+          ]
+        ]
+      },
+      "workflow_error": {
+        "auc": 0.993337,
+        "average_precision": 0.949089,
+        "pr": [
+          [
+            1.0,
+            0.125
+          ],
+          [
+            1.0,
+            0.13448
+          ],
+          [
+            1.0,
+            0.13812
+          ],
+          [
+            1.0,
+            0.14205
+          ],
+          [
+            1.0,
+            0.14603
+          ],
+          [
+            1.0,
+            0.1506
+          ],
+          [
+            1.0,
+            0.15509
+          ],
+          [
+            1.0,
+            0.15995
+          ],
+          [
+            1.0,
+            0.16567
+          ],
+          [
+            1.0,
+            0.17147
+          ],
+          [
+            1.0,
+            0.17718
+          ],
+          [
+            1.0,
+            0.18342
+          ],
+          [
+            1.0,
+            0.18997
+          ],
+          [
+            1.0,
+            0.19716
+          ],
+          [
+            1.0,
+            0.20492
+          ],
+          [
+            1.0,
+            0.21295
+          ],
+          [
+            1.0,
+            0.22262
+          ],
+          [
+            1.0,
+            0.23299
+          ],
+          [
+            1.0,
+            0.24486
+          ],
+          [
+            1.0,
+            0.2572
+          ],
+          [
+            1.0,
+            0.27174
+          ],
+          [
+            1.0,
+            0.28703
+          ],
+          [
+            1.0,
+            0.30414
+          ],
+          [
+            1.0,
+            0.32552
+          ],
+          [
+            1.0,
+            0.34868
+          ],
+          [
+            1.0,
+            0.37313
+          ],
+          [
+            1.0,
+            0.40193
+          ],
+          [
+            1.0,
+            0.43478
+          ],
+          [
+            1.0,
+            0.47529
+          ],
+          [
+            1.0,
+            0.52192
+          ],
+          [
+            1.0,
+            0.5787
+          ],
+          [
+            0.992,
+            0.64249
+          ],
+          [
+            0.988,
+            0.72647
+          ],
+          [
+            0.98,
+            0.83618
+          ],
+          [
+            0.86,
+            0.87398
+          ],
+          [
+            0.728,
+            0.92857
+          ],
+          [
+            0.564,
+            0.94631
+          ],
+          [
+            0.392,
+            0.98
+          ],
+          [
+            0.204,
+            1.0
+          ],
+          [
+            0.0,
+            1.0
+          ]
+        ],
+        "roc": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.212
+          ],
+          [
+            0.00114,
+            0.368
+          ],
+          [
+            0.00286,
+            0.492
+          ],
+          [
+            0.00457,
+            0.568
+          ],
+          [
+            0.00571,
+            0.704
+          ],
+          [
+            0.00857,
+            0.764
+          ],
+          [
+            0.00971,
+            0.8
+          ],
+          [
+            0.016,
+            0.84
+          ],
+          [
+            0.01886,
+            0.86
+          ],
+          [
+            0.02,
+            0.904
+          ],
+          [
+            0.02286,
+            0.956
+          ],
+          [
+            0.02629,
+            0.972
+          ],
+          [
+            0.04514,
+            0.988
+          ],
+          [
+            0.09257,
+            1.0
+          ],
+          [
+            0.16229,
+            1.0
+          ],
+          [
+            0.21429,
+            1.0
+          ],
+          [
+            0.27257,
+            1.0
+          ],
+          [
+            0.29714,
+            1.0
+          ],
+          [
+            0.31829,
+            1.0
+          ],
+          [
+            0.34171,
+            1.0
+          ],
+          [
+            0.38171,
+            1.0
+          ],
+          [
+            0.39314,
+            1.0
+          ],
+          [
+            0.41943,
+            1.0
+          ],
+          [
+            0.44686,
+            1.0
+          ],
+          [
+            0.47543,
+            1.0
+          ],
+          [
+            0.50686,
+            1.0
+          ],
+          [
+            0.57257,
+            1.0
+          ],
+          [
+            0.63543,
+            1.0
+          ],
+          [
+            0.68914,
+            1.0
+          ],
+          [
+            0.70914,
+            1.0
+          ],
+          [
+            0.72229,
+            1.0
+          ],
+          [
+            0.74343,
+            1.0
+          ],
+          [
+            0.77029,
+            1.0
+          ],
+          [
+            0.808,
+            1.0
+          ],
+          [
+            0.82686,
+            1.0
+          ],
+          [
+            0.84057,
+            1.0
+          ],
+          [
+            0.89886,
+            1.0
+          ],
+          [
+            0.93086,
+            1.0
+          ],
+          [
+            1.0,
+            1.0
+          ]
+        ]
+      }
+    },
+    "stage_usage": {
+      "abstain": 36,
+      "model": 1541,
+      "rule": 423
+    },
+    "top3_accuracy": 0.969,
+    "top3_hybrid_accuracy": 0.969
+  },
+  "unseen": {
+    "abstain_rate": 0.368333,
+    "latency_ms": {
+      "mean": 10.86,
+      "p50": 9.925,
+      "p95": 16.893
+    },
+    "n": 600,
+    "per_family": {
+      "cdn_cache_poisoning": {
+        "abstain_rate": 0.32,
+        "abstained": 48,
+        "n": 150
+      },
+      "cron_drift": {
+        "abstain_rate": 0.326667,
+        "abstained": 49,
+        "n": 150
+      },
+      "k8s_eviction_storm": {
+        "abstain_rate": 0.233333,
+        "abstained": 35,
+        "n": 150
+      },
+      "sso_clock_skew": {
+        "abstain_rate": 0.593333,
+        "abstained": 89,
+        "n": 150
+      }
+    }
+  },
+  "v1_frozen_rule": {
+    "baselines": [
+      {
+        "accuracy": 0.1935,
+        "coverage": 0.2115,
+        "macro_f1": 0.24452,
+        "macro_precision": 0.605389,
+        "macro_recall": 0.172,
+        "n": 2000,
+        "name": "regex-only"
+      },
+      {
+        "accuracy": 0.9175,
+        "coverage": 1.0,
+        "macro_f1": 0.916987,
+        "macro_precision": 0.922205,
+        "macro_recall": 0.9175,
+        "n": 2000,
+        "name": "ml-only (calibrated argmax, no gate)"
+      },
+      {
+        "accuracy": 0.4665,
+        "coverage": 0.486,
+        "macro_f1": 0.531661,
+        "macro_precision": 0.856114,
+        "macro_recall": 0.414667,
+        "n": 2000,
+        "name": "hybrid (rules + ML + OOD gate + LLM)"
+      }
+    ],
+    "dataset": {
+      "stats": {
+        "ambiguity": {
+          "rate": 0.0975,
+          "rows": 975
+        },
+        "category_counts": {
+          "test": {
+            "api_failure": 250,
+            "database_error": 250,
+            "login_failure": 250,
+            "payment_issue": 250,
+            "resource_usage": 250,
+            "security_alert": 250,
+            "user_action": 250,
+            "workflow_error": 250
+          },
+          "train_pool": {
+            "api_failure": 1017,
+            "database_error": 1007,
+            "login_failure": 999,
+            "payment_issue": 982,
+            "resource_usage": 994,
+            "security_alert": 986,
+            "user_action": 992,
+            "workflow_error": 1023
+          },
+          "unseen_true": {
+            "cdn_cache_poisoning": 150,
+            "cron_drift": 150,
+            "k8s_eviction_storm": 150,
+            "sso_clock_skew": 150
+          }
+        },
+        "counts": {
+          "test": 2000,
+          "train_pool": 8000,
+          "unseen": 600
+        },
+        "label_noise": {
+          "rate": 0.0211,
+          "rows": 169,
+          "target_rate": 0.02
+        },
+        "leakage_guard": "unseen.jsonl is never read by train.py for fitting or thresholds",
+        "level_counts": {
+          "CRITICAL": 2246,
+          "ERROR": 3365,
+          "INFO": 1663,
+          "WARN": 3326
+        },
+        "phrasing": {
+          "test": "B",
+          "train_pool": "A"
+        },
+        "seed": 42,
+        "system_counts": {
+          "billing": 2625,
+          "cloud": 3325,
+          "crm": 2650,
+          "hrms": 2000
+        },
+        "total": 10600,
+        "unseen_families": [
+          "k8s_eviction_storm",
+          "sso_clock_skew",
+          "cdn_cache_poisoning",
+          "cron_drift"
+        ]
+      },
+      "test": 2000,
+      "total": 10600,
+      "train_pool": 8000,
+      "unseen": 600
+    },
+    "dbscan": {
+      "test": {
+        "ari": 0.0,
+        "clusters": {
+          "0": {
+            "counts": {
+              "api_failure": 250,
+              "database_error": 250,
+              "login_failure": 250,
+              "payment_issue": 250,
+              "resource_usage": 250,
+              "security_alert": 250,
+              "user_action": 250,
+              "workflow_error": 249
+            },
+            "dominant_category": "database_error",
+            "purity": 0.1251,
+            "size": 1999
+          }
+        },
+        "eps": 0.35,
+        "mean_cluster_purity": 0.1251,
+        "min_samples": 5,
+        "n_clusters": 1,
+        "n_noise": 1,
+        "n_points": 2000,
+        "nmi": 0.001,
+        "noise_ratio": 0.0005
+      },
+      "unseen": {
+        "ari": 1.0,
+        "clusters": {
+          "0": {
+            "counts": {
+              "unknown_anomaly": 600
+            },
+            "dominant_category": "unknown_anomaly",
+            "purity": 1.0,
+            "size": 600
+          }
+        },
+        "eps": 0.35,
+        "mean_cluster_purity": 1.0,
+        "min_samples": 5,
+        "n_clusters": 1,
+        "n_noise": 0,
+        "n_points": 600,
+        "nmi": 1.0,
+        "noise_ratio": 0.0
+      }
+    },
+    "gates": {
+      "dataset_size": {
+        "passed": true,
+        "target": ">= 8000",
+        "value": 10600
+      },
+      "ece_calibrated": {
+        "passed": true,
+        "target": "<= 0.06",
+        "value": 0.035386
+      },
+      "ece_confidence": {
+        "passed": false,
+        "target": "<= 0.06",
+        "value": 0.347454
+      },
+      "reliability_bins_sum_to_one": {
+        "passed": true,
+        "target": "== 1.0 (both curves)",
+        "value": {
+          "calibrated": 1.0,
+          "confidence": 1.0
+        }
+      },
+      "test_accuracy": {
+        "passed": false,
+        "target": ">= 0.85",
+        "value": 0.4665
+      },
+      "test_macro_f1": {
+        "passed": false,
+        "target": ">= 0.8",
+        "value": 0.598118
+      },
+      "unseen_abstain": {
+        "passed": true,
+        "target": ">= 0.6",
+        "value": 1.0
+      }
+    },
+    "generated_at": "2026-11-25T12:16:14+00:00",
+    "llm_stage": {
+      "labels_produced": 0,
+      "note": "No LLM provider is configured in Phase 2, so Stage 4 never fabricates a label: abstained logs stay unknown_anomaly. A real provider arrives in Phase 7.",
+      "provider": "mock"
+    },
+    "model": {
+      "calibration_candidates": {
+        "isotonic": {
+          "validation_accuracy": 0.979375,
+          "validation_ece": 0.025491
+        },
+        "sigmoid": {
+          "validation_accuracy": 0.98,
+          "validation_ece": 0.049057
+        }
+      },
+      "calibration_method": "isotonic",
+      "classes": [
+        "api_failure",
+        "database_error",
+        "login_failure",
+        "payment_issue",
+        "resource_usage",
+        "security_alert",
+        "user_action",
+        "workflow_error"
+      ],
+      "classifier": "LogisticRegression",
+      "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+      "n_pool": 8000,
+      "n_train": 6400,
+      "n_val": 1600,
+      "ood": {
+        "d50": 0.067425,
+        "d90": 0.132895,
+        "k": 5
+      }
+    },
+    "plots": [
+      "confusion_matrix.png",
+      "reliability.png",
+      "confidence_hist.png",
+      "roc_pr.png"
+    ],
+    "reliability_sums": {
+      "calibrated": 1.0,
+      "confidence": 1.0
+    },
+    "runtime_seconds": 38.75,
+    "test": {
+      "abstain_rate": 0.514,
+      "accuracy": 0.4665,
+      "brier": {
+        "calibrated": 0.125159,
+        "confidence": 0.285558
+      },
+      "confidence_histogram": {
+        "correct": [
+          0,
+          0,
+          0,
+          4,
+          3,
+          8,
+          1,
+          27,
+          34,
+          28,
+          50,
+          63,
+          117,
+          152,
+          1348
+        ],
+        "edges": [
+          0.0,
+          0.0667,
+          0.1333,
+          0.2,
+          0.2667,
+          0.3333,
+          0.4,
+          0.4667,
+          0.5333,
+          0.6,
+          0.6667,
+          0.7333,
+          0.8,
+          0.8667,
+          0.9333,
+          1.0
+        ],
+        "incorrect": [
+          0,
+          0,
+          3,
+          33,
+          7,
+          6,
+          8,
+          15,
+          22,
+          10,
+          20,
+          9,
+          7,
+          11,
+          14
+        ]
+      },
+      "confusion_matrix": [
+        [
+          94,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          152
+        ],
+        [
+          0,
+          27,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          223
+        ],
+        [
+          0,
+          0,
+          95,
+          0,
+          0,
+          10,
+          2,
+          0,
+          143
+        ],
+        [
+          0,
+          0,
+          0,
+          168,
+          0,
+          0,
+          0,
+          0,
+          82
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          177,
+          0,
+          0,
+          0,
+          73
+        ],
+        [
+          0,
+          0,
+          6,
+          0,
+          0,
+          185,
+          0,
+          0,
+          59
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          70,
+          16,
+          164
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          117,
+          132
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "ece": {
+        "calibrated": 0.035386,
+        "confidence": 0.347454
+      },
+      "ece_per_class": {
+        "api_failure": 0.02436,
+        "database_error": 0.030618,
+        "login_failure": 0.02207,
+        "payment_issue": 0.013783,
+        "resource_usage": 0.013947,
+        "security_alert": 0.020825,
+        "user_action": 0.018173,
+        "workflow_error": 0.027452
+      },
+      "labels": [
+        "api_failure",
+        "database_error",
+        "login_failure",
+        "payment_issue",
+        "resource_usage",
+        "security_alert",
+        "user_action",
+        "workflow_error",
+        "unknown_anomaly"
+      ],
+      "latency_ms": {
+        "mean": 14.04,
+        "p50": 13.284,
+        "p95": 20.479
+      },
+      "macro_f1": 0.598118,
+      "n": 2000,
+      "nll": 0.307131,
+      "per_class": [
+        {
+          "category": "api_failure",
+          "f1": 0.544928,
+          "precision": 0.989474,
+          "recall": 0.376,
+          "support": 250
+        },
+        {
+          "category": "database_error",
+          "f1": 0.194946,
+          "precision": 1.0,
+          "recall": 0.108,
+          "support": 250
+        },
+        {
+          "category": "login_failure",
+          "f1": 0.541311,
+          "precision": 0.940594,
+          "recall": 0.38,
+          "support": 250
+        },
+        {
+          "category": "payment_issue",
+          "f1": 0.803828,
+          "precision": 1.0,
+          "recall": 0.672,
+          "support": 250
+        },
+        {
+          "category": "resource_usage",
+          "f1": 0.82904,
+          "precision": 1.0,
+          "recall": 0.708,
+          "support": 250
+        },
+        {
+          "category": "security_alert",
+          "f1": 0.831461,
+          "precision": 0.948718,
+          "recall": 0.74,
+          "support": 250
+        },
+        {
+          "category": "user_action",
+          "f1": 0.434783,
+          "precision": 0.972222,
+          "recall": 0.28,
+          "support": 250
+        },
+        {
+          "category": "workflow_error",
+          "f1": 0.604651,
+          "precision": 0.854015,
+          "recall": 0.468,
+          "support": 250
+        }
+      ],
+      "reliability": {
+        "calibrated": [
+          {
+            "accuracy": 0.0,
+            "confidence": 0.0,
+            "count": 0,
+            "gap": 0.0,
+            "lower": 0.0,
+            "share": 0.0,
+            "upper": 0.0667
+          },
+          {
+            "accuracy": 0.0,
+            "confidence": 0.0,
+            "count": 0,
+            "gap": 0.0,
+            "lower": 0.0667,
+            "share": 0.0,
+            "upper": 0.1333
+          },
+          {
+            "accuracy": 0.0,
+            "confidence": 0.1940254331584056,
+            "count": 3,
+            "gap": 0.1940254331584056,
+            "lower": 0.1333,
+            "share": 0.0015,
+            "upper": 0.2
+          },
+          {
+            "accuracy": 0.10810810810810811,
+            "confidence": 0.24304190340307355,
+            "count": 37,
+            "gap": 0.13493379529496544,
+            "lower": 0.2,
+            "share": 0.0185,
+            "upper": 0.2667
+          },
+          {
+            "accuracy": 0.3,
+            "confidence": 0.2840568678200737,
+            "count": 10,
+            "gap": 0.015943132179926267,
+            "lower": 0.2667,
+            "share": 0.005,
+            "upper": 0.3333
+          },
+          {
+            "accuracy": 0.5714285714285714,
+            "confidence": 0.3708428309401418,
+            "count": 14,
+            "gap": 0.2005857404884296,
+            "lower": 0.3333,
+            "share": 0.007,
+            "upper": 0.4
+          },
+          {
+            "accuracy": 0.1111111111111111,
+            "confidence": 0.4351247160280963,
+            "count": 9,
+            "gap": 0.3240136049169852,
+            "lower": 0.4,
+            "share": 0.0045,
+            "upper": 0.4667
+          },
+          {
+            "accuracy": 0.6428571428571429,
+            "confidence": 0.5080040956521434,
+            "count": 42,
+            "gap": 0.13485304720499947,
+            "lower": 0.4667,
+            "share": 0.021,
+            "upper": 0.5333
+          },
+          {
+            "accuracy": 0.6071428571428571,
+            "confidence": 0.5658380147969463,
+            "count": 56,
+            "gap": 0.04130484234591081,
+            "lower": 0.5333,
+            "share": 0.028,
+            "upper": 0.6
+          },
+          {
+            "accuracy": 0.7368421052631579,
+            "confidence": 0.6376199302090556,
+            "count": 38,
+            "gap": 0.09922217505410225,
+            "lower": 0.6,
+            "share": 0.019,
+            "upper": 0.6667
+          },
+          {
+            "accuracy": 0.7142857142857143,
+            "confidence": 0.7015075913705363,
+            "count": 70,
+            "gap": 0.012778122915177992,
+            "lower": 0.6667,
+            "share": 0.035,
+            "upper": 0.7333
+          },
+          {
+            "accuracy": 0.875,
+            "confidence": 0.7709770941266962,
+            "count": 72,
+            "gap": 0.10402290587330376,
+            "lower": 0.7333,
+            "share": 0.036,
+            "upper": 0.8
+          },
+          {
+            "accuracy": 0.9435483870967742,
+            "confidence": 0.8390755654150797,
+            "count": 124,
+            "gap": 0.10447282168169458,
+            "lower": 0.8,
+            "share": 0.062,
+            "upper": 0.8667
+          },
+          {
+            "accuracy": 0.9325153374233128,
+            "confidence": 0.9046770998217282,
+            "count": 163,
+            "gap": 0.02783823760158466,
+            "lower": 0.8667,
+            "share": 0.0815,
+            "upper": 0.9333
+          },
+          {
+            "accuracy": 0.9897209985315712,
+            "confidence": 0.9737962380030338,
+            "count": 1362,
+            "gap": 0.01592476052853742,
+            "lower": 0.9333,
+            "share": 0.681,
+            "upper": 1.0
+          }
+        ],
+        "confidence": [
+          {
+            "accuracy": 0.0,
+            "confidence": 0.040422494631389534,
+            "count": 13,
+            "gap": 0.040422494631389534,
+            "lower": 0.0,
+            "share": 0.0065,
+            "upper": 0.0667
+          },
+          {
+            "accuracy": 0.5454545454545454,
+            "confidence": 0.10622377932481841,
+            "count": 11,
+            "gap": 0.439230766129727,
+            "lower": 0.0667,
+            "share": 0.0055,
+            "upper": 0.1333
+          },
+          {
+            "accuracy": 0.631578947368421,
+            "confidence": 0.15728690288223107,
+            "count": 38,
+            "gap": 0.47429204448618995,
+            "lower": 0.1333,
+            "share": 0.019,
+            "upper": 0.2
+          },
+          {
+            "accuracy": 0.03333333333333333,
+            "confidence": 0.22698883652065235,
+            "count": 30,
+            "gap": 0.19365550318731903,
+            "lower": 0.2,
+            "share": 0.015,
+            "upper": 0.2667
+          },
+          {
+            "accuracy": 0.0,
+            "confidence": 0.31023821882675273,
+            "count": 8,
+            "gap": 0.31023821882675273,
+            "lower": 0.2667,
+            "share": 0.004,
+            "upper": 0.3333
+          },
+          {
+            "accuracy": 0.1875,
+            "confidence": 0.3707712918028785,
+            "count": 16,
+            "gap": 0.1832712918028785,
+            "lower": 0.3333,
+            "share": 0.008,
+            "upper": 0.4
+          },
+          {
+            "accuracy": 0.09302325581395349,
+            "confidence": 0.4437670275692911,
+            "count": 43,
+            "gap": 0.3507437717553376,
+            "lower": 0.4,
+            "share": 0.0215,
+            "upper": 0.4667
+          },
+          {
+            "accuracy": 0.21428571428571427,
+            "confidence": 0.4999658735355905,
+            "count": 56,
+            "gap": 0.2856801592498762,
+            "lower": 0.4667,
+            "share": 0.028,
+            "upper": 0.5333
+          },
+          {
+            "accuracy": 0.16883116883116883,
+            "confidence": 0.5651169428020215,
+            "count": 77,
+            "gap": 0.3962857739708527,
+            "lower": 0.5333,
+            "share": 0.0385,
+            "upper": 0.6
+          },
+          {
+            "accuracy": 0.1956521739130435,
+            "confidence": 0.6375291964501575,
+            "count": 92,
+            "gap": 0.44187702253711403,
+            "lower": 0.6,
+            "share": 0.046,
+            "upper": 0.6667
+          },
+          {
+            "accuracy": 0.15384615384615385,
+            "confidence": 0.7029079851685471,
+            "count": 169,
+            "gap": 0.5490618313223933,
+            "lower": 0.6667,
+            "share": 0.0845,
+            "upper": 0.7333
+          },
+          {
+            "accuracy": 0.2125,
+            "confidence": 0.7694881960363948,
+            "count": 640,
+            "gap": 0.5569881960363948,
+            "lower": 0.7333,
+            "share": 0.32,
+            "upper": 0.8
+          },
+          {
+            "accuracy": 0.3742690058479532,
+            "confidence": 0.8380132927328081,
+            "count": 171,
+            "gap": 0.4637442868848549,
+            "lower": 0.8,
+            "share": 0.0855,
+            "upper": 0.8667
+          },
+          {
+            "accuracy": 0.9624060150375939,
+            "confidence": 0.904240896540275,
+            "count": 266,
+            "gap": 0.05816511849731898,
+            "lower": 0.8667,
+            "share": 0.133,
+            "upper": 0.9333
+          },
+          {
+            "accuracy": 1.0,
+            "confidence": 0.9621039450903109,
+            "count": 370,
+            "gap": 0.03789605490968906,
+            "lower": 0.9333,
+            "share": 0.185,
+            "upper": 1.0
+          }
+        ]
+      },
+      "roc_pr": {
+        "api_failure": {
+          "auc": 0.994379,
+          "average_precision": 0.966949,
+          "pr": [
+            [
+              1.0,
+              0.125
+            ],
+            [
+              1.0,
+              0.13572
+            ],
+            [
+              1.0,
+              0.13928
+            ],
+            [
+              1.0,
+              0.14343
+            ],
+            [
+              1.0,
+              0.14767
+            ],
+            [
+              1.0,
+              0.15198
+            ],
+            [
+              1.0,
+              0.15654
+            ],
+            [
+              1.0,
+              0.1615
+            ],
+            [
+              1.0,
+              0.16678
+            ],
+            [
+              1.0,
+              0.17218
+            ],
+            [
+              1.0,
+              0.17794
+            ],
+            [
+              1.0,
+              0.18409
+            ],
+            [
+              1.0,
+              0.19142
+            ],
+            [
+              1.0,
+              0.1992
+            ],
+            [
+              1.0,
+              0.20695
+            ],
+            [
+              1.0,
+              0.21645
+            ],
+            [
+              1.0,
+              0.22665
+            ],
+            [
+              1.0,
+              0.23719
+            ],
+            [
+              1.0,
+              0.24851
+            ],
+            [
+              1.0,
+              0.26233
+            ],
+            [
+              1.0,
+              0.27655
+            ],
+            [
+              1.0,
+              0.29138
+            ],
+            [
+              1.0,
+              0.30788
+            ],
+            [
+              1.0,
+              0.3268
+            ],
+            [
+              1.0,
+              0.34771
+            ],
+            [
+              1.0,
+              0.37202
+            ],
+            [
+              1.0,
+              0.4
+            ],
+            [
+              1.0,
+              0.43253
+            ],
+            [
+              1.0,
+              0.47259
+            ],
+            [
+              1.0,
+              0.51975
+            ],
+            [
+              1.0,
+              0.57604
+            ],
+            [
+              0.988,
+              0.6366
+            ],
+            [
+              0.984,
+              0.72141
+            ],
+            [
+              0.936,
+              0.79592
+            ],
+            [
+              0.884,
+              0.89113
+            ],
+            [
+              0.78,
+              0.96059
+            ],
+            [
+              0.624,
+              1.0
+            ],
+            [
+              0.428,
+              1.0
+            ],
+            [
+              0.204,
+              1.0
+            ],
+            [
+              0.0,
+              1.0
+            ]
+          ],
+          "roc": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.092
+            ],
+            [
+              0.0,
+              0.208
+            ],
+            [
+              0.0,
+              0.304
+            ],
+            [
+              0.0,
+              0.428
+            ],
+            [
+              0.0,
+              0.584
+            ],
+            [
+              0.00286,
+              0.736
+            ],
+            [
+              0.00743,
+              0.84
+            ],
+            [
+              0.00971,
+              0.856
+            ],
+            [
+              0.01486,
+              0.872
+            ],
+            [
+              0.02171,
+              0.892
+            ],
+            [
+              0.02914,
+              0.92
+            ],
+            [
+              0.03886,
+              0.944
+            ],
+            [
+              0.04286,
+              0.972
+            ],
+            [
+              0.04629,
+              0.98
+            ],
+            [
+              0.08171,
+              0.988
+            ],
+            [
+              0.09657,
+              1.0
+            ],
+            [
+              0.15657,
+              1.0
+            ],
+            [
+              0.19714,
+              1.0
+            ],
+            [
+              0.26286,
+              1.0
+            ],
+            [
+              0.38914,
+              1.0
+            ],
+            [
+              0.42114,
+              1.0
+            ],
+            [
+              0.42971,
+              1.0
+            ],
+            [
+              0.45486,
+              1.0
+            ],
+            [
+              0.50286,
+              1.0
+            ],
+            [
+              0.51543,
+              1.0
+            ],
+            [
+              0.53543,
+              1.0
+            ],
+            [
+              0.54743,
+              1.0
+            ],
+            [
+              0.58343,
+              1.0
+            ],
+            [
+              0.60686,
+              1.0
+            ],
+            [
+              0.63029,
+              1.0
+            ],
+            [
+              0.69029,
+              1.0
+            ],
+            [
+              0.73886,
+              1.0
+            ],
+            [
+              0.75371,
+              1.0
+            ],
+            [
+              0.776,
+              1.0
+            ],
+            [
+              0.82057,
+              1.0
+            ],
+            [
+              0.85829,
+              1.0
+            ],
+            [
+              0.87829,
+              1.0
+            ],
+            [
+              0.91029,
+              1.0
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        },
+        "database_error": {
+          "auc": 0.947401,
+          "average_precision": 0.862102,
+          "pr": [
+            [
+              1.0,
+              0.125
+            ],
+            [
+              1.0,
+              0.14934
+            ],
+            [
+              0.996,
+              0.15239
+            ],
+            [
+              0.996,
+              0.15651
+            ],
+            [
+              0.996,
+              0.16328
+            ],
+            [
+              0.996,
+              0.17364
+            ],
+            [
+              0.996,
+              0.18057
+            ],
+            [
+              0.996,
+              0.19008
+            ],
+            [
+              0.996,
+              0.19606
+            ],
+            [
+              0.996,
+              0.20327
+            ],
+            [
+              0.988,
+              0.21111
+            ],
+            [
+              0.988,
+              0.21878
+            ],
+            [
+              0.988,
+              0.22744
+            ],
+            [
+              0.988,
+              0.2375
+            ],
+            [
+              0.988,
+              0.24799
+            ],
+            [
+              0.984,
+              0.25759
+            ],
+            [
+              0.964,
+              0.26339
+            ],
+            [
+              0.964,
+              0.27574
+            ],
+            [
+              0.956,
+              0.29506
+            ],
+            [
+              0.948,
+              0.30859
+            ],
+            [
+              0.912,
+              0.31148
+            ],
+            [
+              0.9,
+              0.33186
+            ],
+            [
+              0.88,
+              0.34268
+            ],
+            [
+              0.872,
+              0.36394
+            ],
+            [
+              0.872,
+              0.39068
+            ],
+            [
+              0.872,
+              0.41762
+            ],
+            [
+              0.868,
+              0.45114
+            ],
+            [
+              0.852,
+              0.47865
+            ],
+            [
+              0.852,
+              0.52078
+            ],
+            [
+              0.828,
+              0.55946
+            ],
+            [
+              0.808,
+              0.61585
+            ],
+            [
+              0.804,
+              0.7028
+            ],
+            [
+              0.788,
+              0.78175
+            ],
+            [
+              0.748,
+              0.89474
+            ],
+            [
+              0.68,
+              0.97701
+            ],
+            [
+              0.548,
+              0.98561
+            ],
+            [
+              0.416,
+              1.0
+            ],
+            [
+              0.28,
+              1.0
+            ],
+            [
+              0.144,
+              1.0
+            ],
+            [
+              0.0,
+              1.0
+            ]
+          ],
+          "roc": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.00171,
+              0.608
+            ],
+            [
+              0.00629,
+              0.716
+            ],
+            [
+              0.01257,
+              0.748
+            ],
+            [
+              0.024,
+              0.768
+            ],
+            [
+              0.03257,
+              0.792
+            ],
+            [
+              0.05657,
+              0.808
+            ],
+            [
+              0.07886,
+              0.812
+            ],
+            [
+              0.09429,
+              0.828
+            ],
+            [
+              0.11086,
+              0.84
+            ],
+            [
+              0.148,
+              0.86
+            ],
+            [
+              0.16229,
+              0.868
+            ],
+            [
+              0.19771,
+              0.872
+            ],
+            [
+              0.22343,
+              0.872
+            ],
+            [
+              0.23829,
+              0.88
+            ],
+            [
+              0.26286,
+              0.912
+            ],
+            [
+              0.28686,
+              0.912
+            ],
+            [
+              0.29829,
+              0.944
+            ],
+            [
+              0.32343,
+              0.948
+            ],
+            [
+              0.33257,
+              0.964
+            ],
+            [
+              0.36,
+              0.964
+            ],
+            [
+              0.38286,
+              0.964
+            ],
+            [
+              0.40629,
+              0.984
+            ],
+            [
+              0.42914,
+              0.988
+            ],
+            [
+              0.45543,
+              0.988
+            ],
+            [
+              0.47714,
+              0.988
+            ],
+            [
+              0.512,
+              0.988
+            ],
+            [
+              0.54057,
+              0.996
+            ],
+            [
+              0.56457,
+              0.996
+            ],
+            [
+              0.59029,
+              0.996
+            ],
+            [
+              0.61943,
+              0.996
+            ],
+            [
+              0.64857,
+              0.996
+            ],
+            [
+              0.67143,
+              0.996
+            ],
+            [
+              0.69429,
+              0.996
+            ],
+            [
+              0.724,
+              0.996
+            ],
+            [
+              0.74743,
+              0.996
+            ],
+            [
+              0.77143,
+              0.996
+            ],
+            [
+              0.788,
+              0.996
+            ],
+            [
+              0.81371,
+              1.0
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        },
+        "login_failure": {
+          "auc": 0.999159,
+          "average_precision": 0.994756,
+          "pr": [
+            [
+              1.0,
+              0.125
+            ],
+            [
+              1.0,
+              0.16098
+            ],
+            [
+              1.0,
+              0.16578
+            ],
+            [
+              1.0,
+              0.17042
+            ],
+            [
+              1.0,
+              0.17756
+            ],
+            [
+              1.0,
+              0.18546
+            ],
+            [
+              1.0,
+              0.1944
+            ],
+            [
+              1.0,
+              0.2021
+            ],
+            [
+              1.0,
+              0.20868
+            ],
+            [
+              1.0,
+              0.21645
+            ],
+            [
+              1.0,
+              0.22748
+            ],
+            [
+              1.0,
+              0.23585
+            ],
+            [
+              1.0,
+              0.24462
+            ],
+            [
+              1.0,
+              0.25641
+            ],
+            [
+              1.0,
+              0.26738
+            ],
+            [
+              1.0,
+              0.27902
+            ],
+            [
+              1.0,
+              0.29206
+            ],
+            [
+              1.0,
+              0.30451
+            ],
+            [
+              1.0,
+              0.3201
+            ],
+            [
+              1.0,
+              0.33467
+            ],
+            [
+              1.0,
+              0.35411
+            ],
+            [
+              1.0,
+              0.37425
+            ],
+            [
+              1.0,
+              0.39557
+            ],
+            [
+              1.0,
+              0.42017
+            ],
+            [
+              1.0,
+              0.45045
+            ],
+            [
+              1.0,
+              0.48263
+            ],
+            [
+              1.0,
+              0.51653
+            ],
+            [
+              1.0,
+              0.57737
+            ],
+            [
+              1.0,
+              0.63452
+            ],
+            [
+              1.0,
+              0.69832
+            ],
+            [
+              0.996,
+              0.7709
+            ],
+            [
+              0.988,
+              0.85764
+            ],
+            [
+              0.976,
+              0.96825
+            ],
+            [
+              0.856,
+              0.99535
+            ],
+            [
+              0.712,
+              1.0
+            ],
+            [
+              0.564,
+              1.0
+            ],
+            [
+              0.42,
+              1.0
+            ],
+            [
+              0.284,
+              1.0
+            ],
+            [
+              0.136,
+              1.0
+            ],
+            [
+              0.0,
+              1.0
+            ]
+          ],
+          "roc": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.24
+            ],
+            [
+              0.0,
+              0.616
+            ],
+            [
+              0.0,
+              0.792
+            ],
+            [
+              0.00229,
+              0.908
+            ],
+            [
+              0.00457,
+              0.968
+            ],
+            [
+              0.016,
+              0.988
+            ],
+            [
+              0.03143,
+              0.996
+            ],
+            [
+              0.07771,
+              1.0
+            ],
+            [
+              0.09829,
+              1.0
+            ],
+            [
+              0.13714,
+              1.0
+            ],
+            [
+              0.17657,
+              1.0
+            ],
+            [
+              0.19657,
+              1.0
+            ],
+            [
+              0.24286,
+              1.0
+            ],
+            [
+              0.27086,
+              1.0
+            ],
+            [
+              0.30343,
+              1.0
+            ],
+            [
+              0.33543,
+              1.0
+            ],
+            [
+              0.36686,
+              1.0
+            ],
+            [
+              0.38743,
+              1.0
+            ],
+            [
+              0.40686,
+              1.0
+            ],
+            [
+              0.42571,
+              1.0
+            ],
+            [
+              0.44114,
+              1.0
+            ],
+            [
+              0.48057,
+              1.0
+            ],
+            [
+              0.49714,
+              1.0
+            ],
+            [
+              0.51029,
+              1.0
+            ],
+            [
+              0.52457,
+              1.0
+            ],
+            [
+              0.54743,
+              1.0
+            ],
+            [
+              0.57086,
+              1.0
+            ],
+            [
+              0.58629,
+              1.0
+            ],
+            [
+              0.604,
+              1.0
+            ],
+            [
+              0.62114,
+              1.0
+            ],
+            [
+              0.64457,
+              1.0
+            ],
+            [
+              0.66,
+              1.0
+            ],
+            [
+              0.67029,
+              1.0
+            ],
+            [
+              0.684,
+              1.0
+            ],
+            [
+              0.69543,
+              1.0
+            ],
+            [
+              0.71543,
+              1.0
+            ],
+            [
+              0.72686,
+              1.0
+            ],
+            [
+              0.74686,
+              1.0
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        },
+        "payment_issue": {
+          "auc": 0.999938,
+          "average_precision": 0.999574,
+          "pr": [
+            [
+              1.0,
+              0.125
+            ],
+            [
+              1.0,
+              0.15291
+            ],
+            [
+              1.0,
+              0.15723
+            ],
+            [
+              1.0,
+              0.16171
+            ],
+            [
+              1.0,
+              0.16622
+            ],
+            [
+              1.0,
+              0.17123
+            ],
+            [
+              1.0,
+              0.17643
+            ],
+            [
+              1.0,
+              0.18248
+            ],
+            [
+              1.0,
+              0.18882
+            ],
+            [
+              1.0,
+              0.19501
+            ],
+            [
+              1.0,
+              0.2021
+            ],
+            [
+              1.0,
+              0.20973
+            ],
+            [
+              1.0,
+              0.21796
+            ],
+            [
+              1.0,
+              0.22707
+            ],
+            [
+              1.0,
+              0.23652
+            ],
+            [
+              1.0,
+              0.24655
+            ],
+            [
+              1.0,
+              0.25667
+            ],
+            [
+              1.0,
+              0.26853
+            ],
+            [
+              1.0,
+              0.28153
+            ],
+            [
+              1.0,
+              0.29586
+            ],
+            [
+              1.0,
+              0.31133
+            ],
+            [
+              1.0,
+              0.32765
+            ],
+            [
+              1.0,
+              0.34771
+            ],
+            [
+              1.0,
+              0.36982
+            ],
+            [
+              1.0,
+              0.39557
+            ],
+            [
+              1.0,
+              0.42445
+            ],
+            [
+              1.0,
+              0.45704
+            ],
+            [
+              1.0,
+              0.49407
+            ],
+            [
+              1.0,
+              0.53996
+            ],
+            [
+              1.0,
+              0.59242
+            ],
+            [
+              1.0,
+              0.65445
+            ],
+            [
+              1.0,
+              0.73746
+            ],
+            [
+              1.0,
+              0.83893
+            ],
+            [
+              1.0,
+              0.97276
+            ],
+            [
+              0.864,
+              1.0
+            ],
+            [
+              0.676,
+              1.0
+            ],
+            [
+              0.512,
+              1.0
+            ],
+            [
+              0.344,
+              1.0
+            ],
+            [
+              0.184,
+              1.0
+            ],
+            [
+              0.0,
+              1.0
+            ]
+          ],
+          "roc": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.104
+            ],
+            [
+              0.0,
+              0.176
+            ],
+            [
+              0.0,
+              0.648
+            ],
+            [
+              0.0,
+              0.796
+            ],
+            [
+              0.0,
+              0.868
+            ],
+            [
+              0.00114,
+              0.984
+            ],
+            [
+              0.004,
+              0.996
+            ],
+            [
+              0.02914,
+              1.0
+            ],
+            [
+              0.13029,
+              1.0
+            ],
+            [
+              0.14457,
+              1.0
+            ],
+            [
+              0.20914,
+              1.0
+            ],
+            [
+              0.21943,
+              1.0
+            ],
+            [
+              0.22629,
+              1.0
+            ],
+            [
+              0.24629,
+              1.0
+            ],
+            [
+              0.27771,
+              1.0
+            ],
+            [
+              0.32114,
+              1.0
+            ],
+            [
+              0.34057,
+              1.0
+            ],
+            [
+              0.36343,
+              1.0
+            ],
+            [
+              0.39371,
+              1.0
+            ],
+            [
+              0.43886,
+              1.0
+            ],
+            [
+              0.47486,
+              1.0
+            ],
+            [
+              0.48971,
+              1.0
+            ],
+            [
+              0.50686,
+              1.0
+            ],
+            [
+              0.52286,
+              1.0
+            ],
+            [
+              0.532,
+              1.0
+            ],
+            [
+              0.54571,
+              1.0
+            ],
+            [
+              0.58229,
+              1.0
+            ],
+            [
+              0.59829,
+              1.0
+            ],
+            [
+              0.62171,
+              1.0
+            ],
+            [
+              0.63486,
+              1.0
+            ],
+            [
+              0.65371,
+              1.0
+            ],
+            [
+              0.66286,
+              1.0
+            ],
+            [
+              0.68,
+              1.0
+            ],
+            [
+              0.696,
+              1.0
+            ],
+            [
+              0.72286,
+              1.0
+            ],
+            [
+              0.76343,
+              1.0
+            ],
+            [
+              0.776,
+              1.0
+            ],
+            [
+              0.79943,
+              1.0
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        },
+        "resource_usage": {
+          "auc": 0.999554,
+          "average_precision": 0.99707,
+          "pr": [
+            [
+              1.0,
+              0.125
+            ],
+            [
+              1.0,
+              0.14384
+            ],
+            [
+              1.0,
+              0.14775
+            ],
+            [
+              1.0,
+              0.15244
+            ],
+            [
+              1.0,
+              0.15684
+            ],
+            [
+              1.0,
+              0.1616
+            ],
+            [
+              1.0,
+              0.16656
+            ],
+            [
+              1.0,
+              0.17194
+            ],
+            [
+              1.0,
+              0.17743
+            ],
+            [
+              1.0,
+              0.18342
+            ],
+            [
+              1.0,
+              0.18983
+            ],
+            [
+              1.0,
+              0.1967
+            ],
+            [
+              1.0,
+              0.20408
+            ],
+            [
+              1.0,
+              0.21259
+            ],
+            [
+              1.0,
+              0.22163
+            ],
+            [
+              1.0,
+              0.23041
+            ],
+            [
+              1.0,
+              0.24038
+            ],
+            [
+              1.0,
+              0.25126
+            ],
+            [
+              1.0,
+              0.26288
+            ],
+            [
+              1.0,
+              0.27624
+            ],
+            [
+              1.0,
+              0.29002
+            ],
+            [
+              1.0,
+              0.30864
+            ],
+            [
+              1.0,
+              0.32852
+            ],
+            [
+              1.0,
+              0.35112
+            ],
+            [
+              1.0,
+              0.37538
+            ],
+            [
+              1.0,
+              0.40323
+            ],
+            [
+              1.0,
+              0.43403
+            ],
+            [
+              1.0,
+              0.46904
+            ],
+            [
+              1.0,
+              0.5102
+            ],
+            [
+              1.0,
+              0.56054
+            ],
+            [
+              1.0,
+              0.62189
+            ],
+            [
+              1.0,
+              0.70028
+            ],
+            [
+              0.996,
+              0.79048
+            ],
+            [
+              0.992,
+              0.91176
+            ],
+            [
+              0.896,
+              0.99556
+            ],
+            [
+              0.728,
+              1.0
+            ],
+            [
+              0.544,
+              1.0
+            ],
+            [
+              0.372,
+              1.0
+            ],
+            [
+              0.188,
+              1.0
+            ],
+            [
+              0.0,
+              1.0
+            ]
+          ],
+          "roc": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.064
+            ],
+            [
+              0.0,
+              0.212
+            ],
+            [
+              0.0,
+              0.372
+            ],
+            [
+              0.0,
+              0.66
+            ],
+            [
+              0.00057,
+              0.896
+            ],
+            [
+              0.00114,
+              0.948
+            ],
+            [
+              0.00286,
+              0.988
+            ],
+            [
+              0.04057,
+              0.996
+            ],
+            [
+              0.08686,
+              1.0
+            ],
+            [
+              0.13314,
+              1.0
+            ],
+            [
+              0.21714,
+              1.0
+            ],
+            [
+              0.23486,
+              1.0
+            ],
+            [
+              0.25543,
+              1.0
+            ],
+            [
+              0.28343,
+              1.0
+            ],
+            [
+              0.30857,
+              1.0
+            ],
+            [
+              0.31714,
+              1.0
+            ],
+            [
+              0.33029,
+              1.0
+            ],
+            [
+              0.34629,
+              1.0
+            ],
+            [
+              0.37886,
+              1.0
+            ],
+            [
+              0.40914,
+              1.0
+            ],
+            [
+              0.43143,
+              1.0
+            ],
+            [
+              0.46971,
+              1.0
+            ],
+            [
+              0.51086,
+              1.0
+            ],
+            [
+              0.53429,
+              1.0
+            ],
+            [
+              0.54914,
+              1.0
+            ],
+            [
+              0.59486,
+              1.0
+            ],
+            [
+              0.62171,
+              1.0
+            ],
+            [
+              0.63771,
+              1.0
+            ],
+            [
+              0.67886,
+              1.0
+            ],
+            [
+              0.69371,
+              1.0
+            ],
+            [
+              0.70914,
+              1.0
+            ],
+            [
+              0.744,
+              1.0
+            ],
+            [
+              0.75829,
+              1.0
+            ],
+            [
+              0.78571,
+              1.0
+            ],
+            [
+              0.80629,
+              1.0
+            ],
+            [
+              0.82171,
+              1.0
+            ],
+            [
+              0.84343,
+              1.0
+            ],
+            [
+              0.86171,
+              1.0
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        },
+        "security_alert": {
+          "auc": 0.997568,
+          "average_precision": 0.984218,
+          "pr": [
+            [
+              1.0,
+              0.125
+            ],
+            [
+              1.0,
+              0.15995
+            ],
+            [
+              1.0,
+              0.16447
+            ],
+            [
+              1.0,
+              0.16892
+            ],
+            [
+              1.0,
+              0.17373
+            ],
+            [
+              1.0,
+              0.17934
+            ],
+            [
+              1.0,
+              0.1845
+            ],
+            [
+              1.0,
+              0.19011
+            ],
+            [
+              1.0,
+              0.19608
+            ],
+            [
+              1.0,
+              0.20227
+            ],
+            [
+              1.0,
+              0.20886
+            ],
+            [
+              1.0,
+              0.21739
+            ],
+            [
+              1.0,
+              0.22584
+            ],
+            [
+              1.0,
+              0.23496
+            ],
+            [
+              1.0,
+              0.24366
+            ],
+            [
+              1.0,
+              0.25381
+            ],
+            [
+              1.0,
+              0.26427
+            ],
+            [
+              1.0,
+              0.27563
+            ],
+            [
+              1.0,
+              0.28868
+            ],
+            [
+              1.0,
+              0.3034
+            ],
+            [
+              1.0,
+              0.32051
+            ],
+            [
+              1.0,
+              0.33967
+            ],
+            [
+              1.0,
+              0.36284
+            ],
+            [
+              1.0,
+              0.38402
+            ],
+            [
+              1.0,
+              0.40917
+            ],
+            [
+              1.0,
+              0.4363
+            ],
+            [
+              1.0,
+              0.46816
+            ],
+            [
+              1.0,
+              0.5071
+            ],
+            [
+              1.0,
+              0.55066
+            ],
+            [
+              1.0,
+              0.6068
+            ],
+            [
+              1.0,
+              0.67568
+            ],
+            [
+              0.996,
+              0.76615
+            ],
+            [
+              0.972,
+              0.85563
+            ],
+            [
+              0.884,
+              0.91322
+            ],
+            [
+              0.808,
+              1.0
+            ],
+            [
+              0.648,
+              1.0
+            ],
+            [
+              0.492,
+              1.0
+            ],
+            [
+              0.336,
+              1.0
+            ],
+            [
+              0.168,
+              1.0
+            ],
+            [
+              0.0,
+              1.0
+            ]
+          ],
+          "roc": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.132
+            ],
+            [
+              0.0,
+              0.32
+            ],
+            [
+              0.0,
+              0.62
+            ],
+            [
+              0.00343,
+              0.848
+            ],
+            [
+              0.00914,
+              0.864
+            ],
+            [
+              0.01314,
+              0.944
+            ],
+            [
+              0.02171,
+              0.964
+            ],
+            [
+              0.024,
+              0.988
+            ],
+            [
+              0.032,
+              0.992
+            ],
+            [
+              0.052,
+              1.0
+            ],
+            [
+              0.07543,
+              1.0
+            ],
+            [
+              0.088,
+              1.0
+            ],
+            [
+              0.11086,
+              1.0
+            ],
+            [
+              0.15429,
+              1.0
+            ],
+            [
+              0.17371,
+              1.0
+            ],
+            [
+              0.25486,
+              1.0
+            ],
+            [
+              0.26914,
+              1.0
+            ],
+            [
+              0.284,
+              1.0
+            ],
+            [
+              0.30057,
+              1.0
+            ],
+            [
+              0.312,
+              1.0
+            ],
+            [
+              0.324,
+              1.0
+            ],
+            [
+              0.34114,
+              1.0
+            ],
+            [
+              0.36857,
+              1.0
+            ],
+            [
+              0.38057,
+              1.0
+            ],
+            [
+              0.43486,
+              1.0
+            ],
+            [
+              0.48114,
+              1.0
+            ],
+            [
+              0.49657,
+              1.0
+            ],
+            [
+              0.50971,
+              1.0
+            ],
+            [
+              0.52114,
+              1.0
+            ],
+            [
+              0.52971,
+              1.0
+            ],
+            [
+              0.56514,
+              1.0
+            ],
+            [
+              0.612,
+              1.0
+            ],
+            [
+              0.65771,
+              1.0
+            ],
+            [
+              0.67429,
+              1.0
+            ],
+            [
+              0.68514,
+              1.0
+            ],
+            [
+              0.70686,
+              1.0
+            ],
+            [
+              0.74343,
+              1.0
+            ],
+            [
+              0.75257,
+              1.0
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        },
+        "user_action": {
+          "auc": 0.996955,
+          "average_precision": 0.98225,
+          "pr": [
+            [
+              1.0,
+              0.125
+            ],
+            [
+              1.0,
+              0.15944
+            ],
+            [
+              1.0,
+              0.16361
+            ],
+            [
+              1.0,
+              0.16846
+            ],
+            [
+              1.0,
+              0.17385
+            ],
+            [
+              1.0,
+              0.17934
+            ],
+            [
+              1.0,
+              0.18532
+            ],
+            [
+              1.0,
+              0.19128
+            ],
+            [
+              1.0,
+              0.19716
+            ],
+            [
+              1.0,
+              0.20375
+            ],
+            [
+              1.0,
+              0.21079
+            ],
+            [
+              1.0,
+              0.21834
+            ],
+            [
+              1.0,
+              0.22624
+            ],
+            [
+              1.0,
+              0.23563
+            ],
+            [
+              1.0,
+              0.2451
+            ],
+            [
+              1.0,
+              0.25615
+            ],
+            [
+              1.0,
+              0.26652
+            ],
+            [
+              1.0,
+              0.28027
+            ],
+            [
+              1.0,
+              0.29412
+            ],
+            [
+              1.0,
+              0.30941
+            ],
+            [
+              1.0,
+              0.32468
+            ],
+            [
+              1.0,
+              0.342
+            ],
+            [
+              1.0,
+              0.36284
+            ],
+            [
+              1.0,
+              0.38521
+            ],
+            [
+              1.0,
+              0.41051
+            ],
+            [
+              1.0,
+              0.44405
+            ],
+            [
+              1.0,
+              0.4771
+            ],
+            [
+              1.0,
+              0.5144
+            ],
+            [
+              1.0,
+              0.55804
+            ],
+            [
+              1.0,
+              0.60976
+            ],
+            [
+              0.992,
+              0.6776
+            ],
+            [
+              0.984,
+              0.75229
+            ],
+            [
+              0.956,
+              0.82699
+            ],
+            [
+              0.92,
+              0.93117
+            ],
+            [
+              0.816,
+              0.99512
+            ],
+            [
+              0.648,
+              0.99387
+            ],
+            [
+              0.492,
+              1.0
+            ],
+            [
+              0.328,
+              1.0
+            ],
+            [
+              0.164,
+              1.0
+            ],
+            [
+              0.0,
+              1.0
+            ]
+          ],
+          "roc": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.208
+            ],
+            [
+              0.0,
+              0.332
+            ],
+            [
+              0.0,
+              0.492
+            ],
+            [
+              0.00057,
+              0.728
+            ],
+            [
+              0.00057,
+              0.816
+            ],
+            [
+              0.00229,
+              0.912
+            ],
+            [
+              0.00857,
+              0.92
+            ],
+            [
+              0.01429,
+              0.932
+            ],
+            [
+              0.01943,
+              0.94
+            ],
+            [
+              0.02343,
+              0.948
+            ],
+            [
+              0.03314,
+              0.96
+            ],
+            [
+              0.036,
+              0.98
+            ],
+            [
+              0.06457,
+              0.988
+            ],
+            [
+              0.07829,
+              0.996
+            ],
+            [
+              0.15886,
+              1.0
+            ],
+            [
+              0.196,
+              1.0
+            ],
+            [
+              0.21714,
+              1.0
+            ],
+            [
+              0.23543,
+              1.0
+            ],
+            [
+              0.272,
+              1.0
+            ],
+            [
+              0.33314,
+              1.0
+            ],
+            [
+              0.36229,
+              1.0
+            ],
+            [
+              0.37543,
+              1.0
+            ],
+            [
+              0.41829,
+              1.0
+            ],
+            [
+              0.43714,
+              1.0
+            ],
+            [
+              0.45657,
+              1.0
+            ],
+            [
+              0.47543,
+              1.0
+            ],
+            [
+              0.49657,
+              1.0
+            ],
+            [
+              0.53257,
+              1.0
+            ],
+            [
+              0.55486,
+              1.0
+            ],
+            [
+              0.57029,
+              1.0
+            ],
+            [
+              0.61829,
+              1.0
+            ],
+            [
+              0.64286,
+              1.0
+            ],
+            [
+              0.66114,
+              1.0
+            ],
+            [
+              0.676,
+              1.0
+            ],
+            [
+              0.69314,
+              1.0
+            ],
+            [
+              0.70114,
+              1.0
+            ],
+            [
+              0.71257,
+              1.0
+            ],
+            [
+              0.72514,
+              1.0
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        },
+        "workflow_error": {
+          "auc": 0.993337,
+          "average_precision": 0.949089,
+          "pr": [
+            [
+              1.0,
+              0.125
+            ],
+            [
+              1.0,
+              0.13448
+            ],
+            [
+              1.0,
+              0.13812
+            ],
+            [
+              1.0,
+              0.14205
+            ],
+            [
+              1.0,
+              0.14603
+            ],
+            [
+              1.0,
+              0.1506
+            ],
+            [
+              1.0,
+              0.15509
+            ],
+            [
+              1.0,
+              0.15995
+            ],
+            [
+              1.0,
+              0.16567
+            ],
+            [
+              1.0,
+              0.17147
+            ],
+            [
+              1.0,
+              0.17718
+            ],
+            [
+              1.0,
+              0.18342
+            ],
+            [
+              1.0,
+              0.18997
+            ],
+            [
+              1.0,
+              0.19716
+            ],
+            [
+              1.0,
+              0.20492
+            ],
+            [
+              1.0,
+              0.21295
+            ],
+            [
+              1.0,
+              0.22262
+            ],
+            [
+              1.0,
+              0.23299
+            ],
+            [
+              1.0,
+              0.24486
+            ],
+            [
+              1.0,
+              0.2572
+            ],
+            [
+              1.0,
+              0.27174
+            ],
+            [
+              1.0,
+              0.28703
+            ],
+            [
+              1.0,
+              0.30414
+            ],
+            [
+              1.0,
+              0.32552
+            ],
+            [
+              1.0,
+              0.34868
+            ],
+            [
+              1.0,
+              0.37313
+            ],
+            [
+              1.0,
+              0.40193
+            ],
+            [
+              1.0,
+              0.43478
+            ],
+            [
+              1.0,
+              0.47529
+            ],
+            [
+              1.0,
+              0.52192
+            ],
+            [
+              1.0,
+              0.5787
+            ],
+            [
+              0.992,
+              0.64249
+            ],
+            [
+              0.988,
+              0.72647
+            ],
+            [
+              0.98,
+              0.83618
+            ],
+            [
+              0.86,
+              0.87398
+            ],
+            [
+              0.728,
+              0.92857
+            ],
+            [
+              0.564,
+              0.94631
+            ],
+            [
+              0.392,
+              0.98
+            ],
+            [
+              0.204,
+              1.0
+            ],
+            [
+              0.0,
+              1.0
+            ]
+          ],
+          "roc": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.212
+            ],
+            [
+              0.00114,
+              0.368
+            ],
+            [
+              0.00286,
+              0.492
+            ],
+            [
+              0.00457,
+              0.568
+            ],
+            [
+              0.00571,
+              0.704
+            ],
+            [
+              0.00857,
+              0.764
+            ],
+            [
+              0.00971,
+              0.8
+            ],
+            [
+              0.016,
+              0.84
+            ],
+            [
+              0.01886,
+              0.86
+            ],
+            [
+              0.02,
+              0.904
+            ],
+            [
+              0.02286,
+              0.956
+            ],
+            [
+              0.02629,
+              0.972
+            ],
+            [
+              0.04514,
+              0.988
+            ],
+            [
+              0.09257,
+              1.0
+            ],
+            [
+              0.16229,
+              1.0
+            ],
+            [
+              0.21429,
+              1.0
+            ],
+            [
+              0.27257,
+              1.0
+            ],
+            [
+              0.29714,
+              1.0
+            ],
+            [
+              0.31829,
+              1.0
+            ],
+            [
+              0.34171,
+              1.0
+            ],
+            [
+              0.38171,
+              1.0
+            ],
+            [
+              0.39314,
+              1.0
+            ],
+            [
+              0.41943,
+              1.0
+            ],
+            [
+              0.44686,
+              1.0
+            ],
+            [
+              0.47543,
+              1.0
+            ],
+            [
+              0.50686,
+              1.0
+            ],
+            [
+              0.57257,
+              1.0
+            ],
+            [
+              0.63543,
+              1.0
+            ],
+            [
+              0.68914,
+              1.0
+            ],
+            [
+              0.70914,
+              1.0
+            ],
+            [
+              0.72229,
+              1.0
+            ],
+            [
+              0.74343,
+              1.0
+            ],
+            [
+              0.77029,
+              1.0
+            ],
+            [
+              0.808,
+              1.0
+            ],
+            [
+              0.82686,
+              1.0
+            ],
+            [
+              0.84057,
+              1.0
+            ],
+            [
+              0.89886,
+              1.0
+            ],
+            [
+              0.93086,
+              1.0
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        }
+      },
+      "stage_usage": {
+        "abstain": 1028,
+        "model": 549,
+        "rule": 423
+      },
+      "top3_accuracy": 0.969,
+      "top3_hybrid_accuracy": 0.969
+    },
+    "unseen": {
+      "abstain_rate": 1.0,
+      "latency_ms": {
+        "mean": 11.766,
+        "p50": 11.123,
+        "p95": 16.558
+      },
+      "n": 600,
+      "per_family": {
+        "cdn_cache_poisoning": {
+          "abstain_rate": 1.0,
+          "abstained": 150,
+          "n": 150
+        },
+        "cron_drift": {
+          "abstain_rate": 1.0,
+          "abstained": 150,
+          "n": 150
+        },
+        "k8s_eviction_storm": {
+          "abstain_rate": 1.0,
+          "abstained": 150,
+          "n": 150
+        },
+        "sso_clock_skew": {
+          "abstain_rate": 1.0,
+          "abstained": 150,
+          "n": 150
+        }
+      }
+    }
+  }
+}

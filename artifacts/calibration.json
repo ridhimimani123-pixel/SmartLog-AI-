@@ -1,0 +1,42 @@
+{
+  "candidates": {
+    "isotonic": {
+      "validation_accuracy": 0.979375,
+      "validation_ece": 0.025491
+    },
+    "sigmoid": {
+      "validation_accuracy": 0.98,
+      "validation_ece": 0.049057
+    }
+  },
+  "created_at": "2026-11-25T12:38:57+00:00",
+  "dbscan": {
+    "eps": 0.251812,
+    "k_distance_p50": 0.329258,
+    "k_distance_p90": 0.403114,
+    "k_used": 5,
+    "knee_quantile": 0.0253,
+    "method": "k-distance elbow on per-template centroid embeddings (deduplicated by template_id, training pool only)",
+    "min_samples": 5,
+    "n_templates": 80,
+    "sampled_points": 80,
+    "space": "template_centroids"
+  },
+  "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "method": "isotonic",
+  "n_pool": 8000,
+  "n_train": 6400,
+  "n_val": 1600,
+  "ood": {
+    "d50": 0.254186,
+    "d90": 0.346557,
+    "holdout_median": 0.254186,
+    "holdout_p90": 0.346557,
+    "holdout_p95": 0.377701,
+    "holdout_rows": 1600,
+    "k": 5,
+    "method": "validation-split 5-NN distances to the training pool, excluding neighbours that share the template_id"
+  },
+  "seed": 42,
+  "selection_rule": "lowest ECE on the held-out validation split; ties -> sigmoid"
+}

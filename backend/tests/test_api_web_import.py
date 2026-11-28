@@ -1,0 +1,242 @@
+"""Phase 7a Web Import: SSRF/robots/size guards, extraction and RBAC.
+
+No test touches the network: ``httpx.MockTransport`` is injected through
+``web_ingest._make_client`` and every URL is a public numeric address so
+``getaddrinfo`` never needs DNS.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import httpx
+import pytest
+
+from app.services import web_ingest
+
+FIXTURES = Path(__file__).parent / "fixtures" / "web"
+PUBLIC_URL = "http://93.184.216.34/logs.txt"
+PUBLIC_HTML = "http://93.184.216.34/incident.html"
+
+
+def _install(monkeypatch: pytest.MonkeyPatch, routes: dict[str, object], robots: str = "User-agent: *\nAllow: /\n") -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text=robots, headers={"content-type": "text/plain"})
+        route = routes.get(request.url.path)
+        if route is None:
+            return httpx.Response(404, text="not found", headers={"content-type": "text/plain"})
+        if callable(route):
+            return route()
+        return route  # type: ignore[return-value]
+
+    monkeypatch.setattr(
+        web_ingest,
+        "_make_client",
+        lambda: httpx.Client(
+            transport=httpx.MockTransport(handler), follow_redirects=False
+        ),
+    )
+
+
+def _text_route(body: str, content_type: str = "text/plain") -> object:
+    return lambda: httpx.Response(200, text=body, headers={"content-type": content_type})
+
+
+# ------------------------------------------------------------------ extraction
+def test_extraction_reads_pre_blocks_and_drops_scripts(monkeypatch, client, auth_headers) -> None:
+    _install(monkeypatch, {"/incident.html": _text_route(FIXTURES.joinpath("sample.html").read_text(), "text/html")})
+    response = client.post(
+        "/api/v1/web/preview", json={"url": PUBLIC_HTML}, headers=auth_headers["analyst"]
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["line_count"] == 3
+    assert body["robots_allowed"] is True
+    assert body["content_type"] == "text/html"
+    assert "database deadlock" in body["lines"][0]
+    assert all("must never be imported" not in line for line in body["lines"])
+
+
+def test_extraction_reads_plain_text_lines(monkeypatch, client, auth_headers) -> None:
+    _install(monkeypatch, {"/logs.txt": _text_route(FIXTURES.joinpath("sample.txt").read_text())})
+    response = client.post(
+        "/api/v1/web/preview", json={"url": PUBLIC_URL}, headers=auth_headers["admin"]
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["line_count"] == 3
+    assert body["lines"][1].startswith("2026-11-27T10:00:04Z CRITICAL")
+    assert body["lines"][-1].endswith("near capacity")
+    assert "" not in body["lines"]
+
+
+def test_preview_saves_nothing(monkeypatch, client, auth_headers) -> None:
+    _install(monkeypatch, {"/logs.txt": _text_route(FIXTURES.joinpath("sample.txt").read_text())})
+    before = client.get("/api/v1/logs", headers=auth_headers["viewer"]).json()["total"]
+    assert (
+        client.post(
+            "/api/v1/web/preview", json={"url": PUBLIC_URL}, headers=auth_headers["analyst"]
+        ).status_code
+        == 200
+    )
+    after = client.get("/api/v1/logs", headers=auth_headers["viewer"]).json()["total"]
+    assert before == after
+
+
+# ------------------------------------------------------------------ SSRF guard
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1/logs.txt",
+        "http://10.1.2.3/logs.txt",
+        "http://169.254.169.254/latest/meta-data",
+        "http://localhost/logs.txt",
+    ],
+)
+def test_ssrf_blocks_local_targets(client, auth_headers, url: str) -> None:
+    response = client.post(
+        "/api/v1/web/preview", json={"url": url}, headers=auth_headers["analyst"]
+    )
+    assert response.status_code == 400, response.text
+    assert "Blocked address" in response.json()["detail"]
+
+
+def test_ssrf_blocks_redirect_to_private_address(monkeypatch, client, auth_headers) -> None:
+    _install(
+        monkeypatch,
+        {
+            "/redirect": lambda: httpx.Response(
+                302, headers={"location": "http://10.0.0.5/secret"}
+            )
+        },
+    )
+    response = client.post(
+        "/api/v1/web/preview",
+        json={"url": "http://93.184.216.34/redirect"},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 400, response.text
+    assert "Blocked address" in response.json()["detail"]
+
+
+def test_robots_txt_refusal(monkeypatch, client, auth_headers) -> None:
+    _install(
+        monkeypatch,
+        {"/logs.txt": _text_route(FIXTURES.joinpath("sample.txt").read_text())},
+        robots="User-agent: *\nDisallow: /\n",
+    )
+    response = client.post(
+        "/api/v1/web/preview", json={"url": PUBLIC_URL}, headers=auth_headers["analyst"]
+    )
+    assert response.status_code == 403, response.text
+    assert "robots.txt" in response.json()["detail"]
+
+
+def test_size_cap(monkeypatch, client, auth_headers) -> None:
+    payload = b"x" * (web_ingest.MAX_BYTES + 1)
+    _install(
+        monkeypatch,
+        {
+            "/logs.txt": lambda: httpx.Response(
+                200, content=payload, headers={"content-type": "text/plain"}
+            )
+        },
+    )
+    response = client.post(
+        "/api/v1/web/preview", json={"url": PUBLIC_URL}, headers=auth_headers["analyst"]
+    )
+    assert response.status_code == 413, response.text
+    assert "limit" in response.json()["detail"]
+
+
+def test_no_log_lines_is_specific(monkeypatch, client, auth_headers) -> None:
+    _install(monkeypatch, {"/logs.txt": _text_route("   \n\n   \n")})
+    response = client.post(
+        "/api/v1/web/preview", json={"url": PUBLIC_URL}, headers=auth_headers["analyst"]
+    )
+    assert response.status_code == 422, response.text
+    assert "No log lines" in response.json()["detail"]
+
+
+# ------------------------------------------------------------------- role gate
+def test_viewer_is_forbidden(client, auth_headers) -> None:
+    preview = client.post(
+        "/api/v1/web/preview", json={"url": PUBLIC_URL}, headers=auth_headers["viewer"]
+    )
+    ingest = client.post(
+        "/api/v1/web/ingest", json={"url": PUBLIC_URL, "persist": False}, headers=auth_headers["viewer"]
+    )
+    assert preview.status_code == 403
+    assert ingest.status_code == 403
+
+
+# --------------------------------------------------------------------- ingest
+def test_ingest_without_persist_returns_upload_shape(monkeypatch, client, auth_headers) -> None:
+    _install(monkeypatch, {"/logs.txt": _text_route(FIXTURES.joinpath("sample.txt").read_text())})
+    before = client.get("/api/v1/logs", headers=auth_headers["viewer"]).json()["total"]
+    response = client.post(
+        "/api/v1/web/ingest",
+        json={"url": PUBLIC_URL, "persist": False},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["persisted"] is False
+    assert body["rows_total"] == 3
+    assert body["rows_ok"] == 3
+    assert sum(body["summary"]["categories"].values()) == 3
+    assert sum(body["summary"]["severities"].values()) == 3
+    assert body["summary"]["abstained"] == body["abstained"]
+    assert body["incidents"] == []
+    assert len(body["items"]) == 3
+    assert all(item["log_id"] is None for item in body["items"])
+    after = client.get("/api/v1/logs", headers=auth_headers["viewer"]).json()["total"]
+    assert before == after
+
+
+def test_line_without_level_is_info_in_web_import(monkeypatch, client, auth_headers) -> None:
+    body = "user session opened for user alice\n"
+    _install(monkeypatch, {"/plain.txt": _text_route(body)})
+    response = client.post(
+        "/api/v1/web/ingest",
+        json={"url": "http://93.184.216.34/plain.txt", "persist": True},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["items"][0]["level"] == "INFO"
+
+
+def test_keyword_escalation_still_lifts_info_lines(monkeypatch, client, auth_headers) -> None:
+    body = "upstream dependency timeout while serving request\n"
+    _install(monkeypatch, {"/plain.txt": _text_route(body)})
+    response = client.post(
+        "/api/v1/web/ingest",
+        json={"url": "http://93.184.216.34/plain.txt", "persist": False},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 200, response.text
+    item = response.json()["items"][0]
+    assert item["level"] == "INFO"
+    assert item["severity"] == "High"
+
+
+def test_ingest_with_persist_writes_web_sourced_logs(monkeypatch, client, auth_headers) -> None:
+    _install(monkeypatch, {"/logs.txt": _text_route(FIXTURES.joinpath("sample.txt").read_text())})
+    before = client.get("/api/v1/logs", headers=auth_headers["viewer"]).json()["total"]
+    response = client.post(
+        "/api/v1/web/ingest",
+        json={"url": PUBLIC_URL, "persist": True},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["persisted"] is True
+    assert body["rows_ok"] == 3
+    assert all(item["log_id"] is not None for item in body["items"])
+
+    logs = client.get("/api/v1/logs", params={"size": 50}, headers=auth_headers["viewer"]).json()
+    assert logs["total"] == before + 3
+    web_rows = [item for item in logs["items"] if item["source"] == "web"]
+    assert len(web_rows) == 3
+    assert all(item["service"] == "web-import" for item in web_rows)

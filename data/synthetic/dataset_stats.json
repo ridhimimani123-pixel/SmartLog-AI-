@@ -1,0 +1,69 @@
+{
+  "ambiguity": {
+    "rate": 0.0975,
+    "rows": 975
+  },
+  "category_counts": {
+    "test": {
+      "api_failure": 250,
+      "database_error": 250,
+      "login_failure": 250,
+      "payment_issue": 250,
+      "resource_usage": 250,
+      "security_alert": 250,
+      "user_action": 250,
+      "workflow_error": 250
+    },
+    "train_pool": {
+      "api_failure": 1017,
+      "database_error": 1007,
+      "login_failure": 999,
+      "payment_issue": 982,
+      "resource_usage": 994,
+      "security_alert": 986,
+      "user_action": 992,
+      "workflow_error": 1023
+    },
+    "unseen_true": {
+      "cdn_cache_poisoning": 150,
+      "cron_drift": 150,
+      "k8s_eviction_storm": 150,
+      "sso_clock_skew": 150
+    }
+  },
+  "counts": {
+    "test": 2000,
+    "train_pool": 8000,
+    "unseen": 600
+  },
+  "label_noise": {
+    "rate": 0.0211,
+    "rows": 169,
+    "target_rate": 0.02
+  },
+  "leakage_guard": "unseen.jsonl is never read by train.py for fitting or thresholds",
+  "level_counts": {
+    "CRITICAL": 2246,
+    "ERROR": 3365,
+    "INFO": 1663,
+    "WARN": 3326
+  },
+  "phrasing": {
+    "test": "B",
+    "train_pool": "A"
+  },
+  "seed": 42,
+  "system_counts": {
+    "billing": 2625,
+    "cloud": 3325,
+    "crm": 2650,
+    "hrms": 2000
+  },
+  "total": 10600,
+  "unseen_families": [
+    "k8s_eviction_storm",
+    "sso_clock_skew",
+    "cdn_cache_poisoning",
+    "cron_drift"
+  ]
+}

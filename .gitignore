@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+backend/.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Database & runtime data
+backend/smartlog.db
+backend/smartlog.db-wal
+backend/smartlog.db-shm
+data/db/*.db
+data/uploads/*
+!data/uploads/.gitkeep
+
+# ML caches
+.cache/
+backend/.cache/
+data/hf/
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# OS / editors
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+nul
