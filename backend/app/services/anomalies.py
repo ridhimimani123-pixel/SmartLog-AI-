@@ -10,6 +10,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.constants import category_label
 from app.db.models import (
     Cluster,
     ClusterMember,
@@ -176,7 +177,7 @@ def label_cluster(
     if name:
         cluster.name = name
     elif not cluster.name:
-        cluster.name = category.replace("_", " ").title()
+        cluster.name = category_label(category)
 
     member_logs = db.execute(
         select(Log, Prediction)

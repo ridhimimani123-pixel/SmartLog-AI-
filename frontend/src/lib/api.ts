@@ -21,7 +21,6 @@ const BASE_URL = import.meta.env.VITE_API_URL ?? '/api/v1'
 
 export const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,
-  headers: { 'Content-Type': 'application/json' },
   timeout: 20000,
 })
 
@@ -90,10 +89,22 @@ api.interceptors.response.use(
 export function apiErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
   if (axios.isAxiosError(error)) {
     const detail = (error.response?.data as { detail?: unknown } | undefined)?.detail
-    if (typeof detail === 'string') return detail
     if (Array.isArray(detail)) {
-      const first = detail[0] as { msg?: string } | undefined
-      if (first?.msg) return first.msg
+      // FastAPI returns validation errors as an array of objects with loc, msg, type
+      const first = detail[0] as { msg?: string; loc?: (string | number)[] }
+      if (first?.msg) {
+        // Extract field name from loc, e.g. ['body', 'file'] or ['file']
+        const loc = first.loc
+        const fieldName = Array.isArray(loc) ? loc.pop() : String(loc)
+        return `${fieldName}: ${first.msg}`
+      }
+      return detail.toString()
+    }
+    if (typeof detail === 'string') {
+      // Try to extract field name from detail like "Field required: file"
+      const fieldMatch = detail.match(/^(.+?): .+$/)
+      if (fieldMatch) return `${fieldMatch[1]}: ${detail}`
+      return detail
     }
     if (!error.response) return 'Cannot reach the SmartLog AI API. Is the backend running on port 8000?'
   }

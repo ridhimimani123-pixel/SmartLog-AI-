@@ -32,6 +32,26 @@ import type {
 
 const SEVERITY_ORDER: Record<string, number> = { Low: 0, Medium: 1, High: 2, Critical: 3 }
 const BAND_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 }
+const IMPORT_HISTORY_KEY = 'smartlog.webImport.history'
+
+/** Best-effort record of imported URLs so a repeat import can be flagged. */
+function loadImportHistory(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(IMPORT_HISTORY_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveImportHistory(map: Record<string, string>): void {
+  try {
+    window.localStorage.setItem(IMPORT_HISTORY_KEY, JSON.stringify(map))
+  } catch {
+    // Duplicate tracking is best-effort; ignore storage failures.
+  }
+}
 
 function Provenance({ data }: { data: WebProvenance }) {
   return (
@@ -73,6 +93,8 @@ export default function WebImport() {
   const [ingesting, setIngesting] = useState(false)
   const [ingest, setIngest] = useState<WebIngestResponse | null>(null)
   const [ingestError, setIngestError] = useState<string | null>(null)
+  const [importHistory, setImportHistory] = useState<Record<string, string>>(() => loadImportHistory())
+  const [duplicate, setDuplicate] = useState<{ url: string; at: string } | null>(null)
 
   const runPreview = async () => {
     const target = url.trim()
@@ -95,13 +117,19 @@ export default function WebImport() {
     }
   }
 
-  const runIngest = async () => {
+  const runIngest = async (force = false) => {
     const target = (preview?.requested_url ?? url).trim()
     setIngestError(null)
     if (!/^https?:\/\//i.test(target)) {
       setIngestError('Preview a URL first so the page has been fetched and checked.')
       return
     }
+    if (!force && importHistory[target]) {
+      // Warn before re-importing the same page; a second click confirms.
+      setDuplicate({ url: target, at: importHistory[target] })
+      return
+    }
+    setDuplicate(null)
     setIngesting(true)
     try {
       // Up to 500 lines run through the pipeline; allow a long request.
@@ -111,6 +139,11 @@ export default function WebImport() {
         { timeout: 0 },
       )
       setIngest(data)
+      setImportHistory((current) => {
+        const next = { ...current, [target]: new Date().toISOString() }
+        saveImportHistory(next)
+        return next
+      })
       if (persist) {
         void queryClient.invalidateQueries({ queryKey: ['incidents'] })
         void queryClient.invalidateQueries({ queryKey: ['logs'] })
@@ -136,7 +169,8 @@ export default function WebImport() {
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-fg sm:text-3xl">Web Import</h1>
           <p className="mt-2 max-w-3xl text-sm text-muted">
             Paste the public URL of a log or error page. The backend fetches it safely, extracts the
-            log lines and classifies every line through the same pipeline as ingestion.
+            log lines and classifies every line through the same pipeline as ingestion. Pages larger
+            than <strong className="text-fg">1 MB</strong> are rejected.
           </p>
         </div>
         {!canWrite && (
@@ -172,7 +206,10 @@ export default function WebImport() {
               value={url}
               disabled={!canWrite || previewing}
               leftIcon={<Link2 className="size-4" />}
-              onChange={(event) => setUrl(event.target.value)}
+              onChange={(event) => {
+                setUrl(event.target.value)
+                setDuplicate(null)
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && canWrite && !previewing) void runPreview()
               }}
@@ -300,6 +337,21 @@ export default function WebImport() {
               ? 'On: the classified lines are stored as logs, alert rules are evaluated and recent lines are correlated into incidents.'
               : 'Off: lines are classified for the summary only — nothing is written to the database.'}
           </p>
+
+          {duplicate && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-[11px] text-amber-300">
+              <AlertTriangle className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1">
+                Already imported at {formatDateTime(duplicate.at)}, import again?
+              </span>
+              <Button size="sm" variant="secondary" loading={ingesting} onClick={() => void runIngest(true)}>
+                Import again
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setDuplicate(null)}>
+                Cancel
+              </Button>
+            </div>
+          )}
 
           {ingestError && (
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-500/25 bg-rose-500/8 px-3 py-2 text-[11px] text-rose-300">

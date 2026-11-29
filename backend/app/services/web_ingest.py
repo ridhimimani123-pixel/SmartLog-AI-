@@ -229,7 +229,7 @@ def _request(client: httpx.Client, url: str) -> tuple[int, str, str, str]:
                 if declared and declared.isdigit() and int(declared) > MAX_BYTES:
                     raise WebFetchError(
                         "too_large",
-                        f"The response is larger than the {MAX_BYTES // 1024} KB import limit.",
+                        "Content larger than 1 MB limit",
                         413,
                     )
 
@@ -240,7 +240,7 @@ def _request(client: httpx.Client, url: str) -> tuple[int, str, str, str]:
                     if total > MAX_BYTES:
                         raise WebFetchError(
                             "too_large",
-                            f"The response is larger than the {MAX_BYTES // 1024} KB import limit.",
+                            "Content larger than 1 MB limit",
                             413,
                         )
                     chunks.append(chunk)

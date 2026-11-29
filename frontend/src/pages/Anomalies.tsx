@@ -255,7 +255,15 @@ export default function Anomalies() {
           </label>
           <div className="rounded-xl border border-line bg-panel-2/40 px-3 py-2">
             <p className="text-[10px] tracking-wide text-muted uppercase">Points in run</p>
-            <p className="mt-0.5 text-lg font-bold text-fg">{run ? points.length.toLocaleString() : '—'}</p>
+            <p className="mt-0.5 text-lg font-bold text-fg">
+              {scatterQuery.isLoading ? (
+                <Skeleton className="h-6 w-16" />
+              ) : run ? (
+                points.length.toLocaleString()
+              ) : (
+                '—'
+              )}
+            </p>
           </div>
           <div className="rounded-xl border border-line bg-panel-2/40 px-3 py-2">
             <p className="text-[10px] tracking-wide text-muted uppercase">Current run</p>
@@ -313,7 +321,11 @@ export default function Anomalies() {
                     <Radar className="size-4 text-brand" /> Embedding scatter (PCA)
                   </span>
                 }
-                subtitle={`Run #${run.id} · ${points.length} points · ${formatDateTime(run.created_at)}`}
+                subtitle={
+                  scatterQuery.isLoading
+                    ? `Run #${run.id} · loading scatter…`
+                    : `Run #${run.id} · ${points.length} points · ${formatDateTime(run.created_at)}`
+                }
               />
               <CardBody>
                 {scatterQuery.isError ? (

@@ -11,7 +11,7 @@ import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.constants import SEVERITY_RANK, SEVERITIES
+from app.core.constants import SEVERITY_RANK, SEVERITIES, category_label
 from app.db.models import Incident, IncidentLog, Log, Prediction, utcnow
 from app.realtime import emit
 from app.services.llm import get_provider, log_llm_call
@@ -47,7 +47,7 @@ def create_incident(
     incident = Incident(
         code=next_code(db),
         title=title
-        or f"{category.replace('_', ' ').title()} clustered across {', '.join(services[:3])}",
+        or f"{category_label(category)} clustered across {', '.join(services[:3])}",
         status="open",
         severity=_highest_severity(severities),
         category=category,

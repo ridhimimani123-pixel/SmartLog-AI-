@@ -94,6 +94,10 @@ function formFromRule(rule: AlertRule): RuleForm {
 
 function conditionSummary(rule: AlertRule): string {
   const { condition } = rule
+  if (condition.spike) {
+    // The volume-spike rule is a rolling z-score, not a plain count threshold.
+    return `Ingest volume spike · rolling z-score over ${condition.window_seconds ?? 300}s buckets`
+  }
   const parts = [
     `More than ${condition.count ?? '—'} ${condition.category ? titleCase(condition.category) : 'matching'} logs`,
     condition.severity_min ? `at ${condition.severity_min}+ severity` : null,

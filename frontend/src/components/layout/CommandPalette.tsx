@@ -93,7 +93,6 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               >
                 <Icon className="size-4 text-brand" />
                 <span className="flex-1">{item.label}</span>
-                <span className="text-[10px] tracking-wide text-muted/70 uppercase">{item.phase}</span>
                 {index === active && <CornerDownLeft className="size-3.5 text-muted" />}
               </button>
             )

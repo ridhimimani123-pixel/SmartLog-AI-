@@ -383,7 +383,7 @@ export default function Dashboard() {
         <KpiCard
           label="Logs classified"
           value={overview.data?.total_logs ?? '—'}
-          hint={`${overview.data?.logs_in_window ?? 0} in window`}
+          hint={`(all time) · ${overview.data?.logs_in_window ?? 0} in window`}
           series={timeseries.data?.points.map((p) => p.count) ?? []}
           icon={<Activity className="size-4" />}
           tone="brand"
@@ -392,7 +392,7 @@ export default function Dashboard() {
         <KpiCard
           label="Incidents open"
           value={overview.data?.incidents_open ?? '—'}
-          hint={`${overview.data?.incidents_total ?? 0} total`}
+          hint="(all time)"
           icon={<ShieldAlert className="size-4" />}
           tone="rose"
           loading={overview.isLoading}
@@ -400,7 +400,7 @@ export default function Dashboard() {
         <KpiCard
           label="Critical incidents"
           value={criticalIncidents}
-          hint="from incident list"
+          hint="(all time) · from incident list"
           icon={<Flame className="size-4" />}
           tone="rose"
           loading={incidents.isLoading}
@@ -408,7 +408,7 @@ export default function Dashboard() {
         <KpiCard
           label="Unknown anomalies"
           value={unknownAnomalies}
-          hint="abstained / novel"
+          hint="(last 7 days) · abstained / novel"
           icon={<Cpu className="size-4" />}
           tone="violet"
           loading={categories.isLoading}
@@ -416,7 +416,7 @@ export default function Dashboard() {
         <KpiCard
           label="Medium + Low share"
           value={`${mediumLowShare}%`}
-          hint="needs review or escalated"
+          hint="(all time) · needs review or escalated"
           icon={<Layers className="size-4" />}
           tone="amber"
           loading={overview.isLoading}
@@ -424,7 +424,7 @@ export default function Dashboard() {
         <KpiCard
           label="p95 latency"
           value={latency.data ? `${Math.round(latency.data.p95)} ms` : '—'}
-          hint={latency.data ? `${latency.data.samples} samples` : undefined}
+          hint={latency.data ? `(all time) · ${latency.data.samples} samples` : '(all time)'}
           icon={<Gauge className="size-4" />}
           tone="brand"
           loading={latency.isLoading}

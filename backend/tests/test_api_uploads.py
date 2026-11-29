@@ -61,6 +61,32 @@ def test_line_without_level_stays_error_in_upload(client, auth_headers) -> None:
     assert results["items"][0]["level"] == "ERROR"
 
 
+def test_csv_and_log_uploads_appear_in_upload_list(client, auth_headers) -> None:
+    csv_body = "timestamp,message\n2026-11-25T10:02:00Z,ERROR database connection pool exhausted\n"
+    csv_response = client.post(
+        "/api/v1/uploads",
+        files={"file": ("sample.csv", csv_body, "text/csv")},
+        headers=auth_headers["analyst"],
+    )
+    assert 200 <= csv_response.status_code < 300, csv_response.text
+    csv_id = csv_response.json()["id"]
+
+    log_body = "2026-11-25T10:03:00Z WARN auth failed login attempt for user admin from 10.0.0.9\n"
+    log_response = client.post(
+        "/api/v1/uploads",
+        files={"file": ("sample.log", log_body, "text/plain")},
+        headers=auth_headers["analyst"],
+    )
+    assert 200 <= log_response.status_code < 300, log_response.text
+    log_id = log_response.json()["id"]
+
+    listing = client.get("/api/v1/uploads", headers=auth_headers["viewer"])
+    assert listing.status_code == 200
+    listed_ids = {item["id"] for item in listing.json()["items"]}
+    assert csv_id in listed_ids
+    assert log_id in listed_ids
+
+
 def test_upload_rejects_unsupported_extension(client, auth_headers) -> None:
     response = client.post(
         "/api/v1/uploads",

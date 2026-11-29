@@ -38,6 +38,25 @@ UNKNOWN_CATEGORY: Final[str] = "unknown_anomaly"
 #: Every label the UI can ever render.
 ALL_CATEGORIES: Final[tuple[str, ...]] = TRAINABLE_CATEGORIES + (UNKNOWN_CATEGORY,)
 
+#: Human-readable category labels. Acronyms such as API stay uppercase, which a plain
+#: ``str.title()`` would render as "Api Failure".
+CATEGORY_LABELS: Final[dict[str, str]] = {
+    "database_error": "Database Error",
+    "api_failure": "API Failure",
+    "login_failure": "Login Failure",
+    "payment_issue": "Payment Issue",
+    "security_alert": "Security Alert",
+    "resource_usage": "Resource Usage",
+    "workflow_error": "Workflow Error",
+    "user_action": "User Action",
+    UNKNOWN_CATEGORY: "Unknown Anomaly",
+}
+
+
+def category_label(category: str) -> str:
+    """Return the display label for a category, keeping known acronyms uppercase."""
+    return CATEGORY_LABELS.get(category, category.replace("_", " ").title())
+
 SEVERITIES: Final[tuple[str, ...]] = ("Low", "Medium", "High", "Critical")
 SEVERITY_RANK: Final[dict[str, int]] = {s: i for i, s in enumerate(SEVERITIES)}
 
