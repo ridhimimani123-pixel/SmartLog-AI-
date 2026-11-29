@@ -1,796 +1,472 @@
-
 # SmartLog AI
 
-### Intelligent Incident Classification Using Hybrid AI for Enterprise Log Monitoring
+**Intelligent Incident Classification Using Hybrid AI for Enterprise Log Monitoring**
 
-<p align="center">
+An AI-powered log monitoring and incident intelligence platform that combines rule-based classification, semantic machine learning, anomaly detection and optional LLM reasoning to turn raw enterprise logs into actionable incidents.
 
-**An AI-powered log monitoring and incident intelligence platform that combines machine learning, anomaly detection, rule-based classification, and LLM reasoning to transform raw enterprise logs into actionable insights.**
+<!--
+Add 3 screenshots here (Dashboard, Playground result, Alerts), saved in docs/screenshots/:
+![Dashboard](docs/screenshots/dashboard.png)
+![Playground](docs/screenshots/playground.png)
+![Alerts](docs/screenshots/alerts.png)
+-->
 
-</p>
+---
+
+## Table of Contents
+
+1. [Overview](#overview)
+2. [Key Highlights](#key-highlights)
+3. [Try It in 2 Minutes](#try-it-in-2-minutes)
+4. [Features](#features)
+5. [System Architecture](#system-architecture)
+6. [Technology Stack](#technology-stack)
+7. [Database](#database)
+8. [API Documentation](#api-documentation)
+9. [Authentication and Role-Based Access Control](#authentication-and-role-based-access-control)
+10. [Getting Started](#getting-started)
+11. [Testing](#testing)
+12. [Project Documentation](#project-documentation)
+13. [Design Philosophy](#design-philosophy)
+14. [Known Limitations](#known-limitations)
+15. [Future Scope](#future-scope)
 
 ---
 
 ## Overview
 
-**SmartLog AI** is an intelligent log monitoring and incident classification platform designed to automate the detection, classification, prioritization, and investigation of system incidents.
+SmartLog AI automates the detection, classification, prioritisation and investigation of system incidents.
 
-Traditional log monitoring systems often rely heavily on predefined rules and keyword matching. While effective for known patterns, they struggle with unfamiliar log formats, evolving error patterns, and previously unseen anomalies.
+Traditional log monitoring relies heavily on predefined rules and keyword matching. That works for known patterns but struggles with unfamiliar log formats, evolving error patterns and previously unseen anomalies.
 
-SmartLog AI addresses these limitations through a **hybrid AI architecture** that combines deterministic rule-based classification, semantic machine learning, unsupervised anomaly detection, and Large Language Model (LLM) reasoning.
+SmartLog AI addresses this with a hybrid architecture: deterministic rules first, then semantic machine learning with calibrated probabilities, then out-of-distribution (OOD) detection and an abstain gate, with an optional LLM fallback. Every decision keeps a full stage-by-stage trail, an interpretable confidence score, and a path for human feedback.
 
-The platform processes logs through a multi-stage intelligence pipeline, calculates an interpretable confidence score, maintains a complete decision trail, and incorporates human feedback to improve classification quality.
+It provides one interface for live monitoring, incident investigation, anomaly exploration, model evaluation and analytics.
 
-It provides a unified interface for real-time monitoring, incident investigation, anomaly exploration, model evaluation, and system analytics.
+---
 
 ## Key Highlights
 
-- **Hybrid AI Classification:** Combines regex-based rules, Sentence-BERT embeddings, calibrated machine learning, and LLM-based fallback reasoning.
-- **Semantic Log Understanding:** Uses Sentence Transformers to understand log meaning beyond simple keyword matching.
-- **Intelligent Anomaly Detection:** Applies DBSCAN clustering and out-of-distribution risk estimation to identify unusual log patterns.
-- **Explainable Confidence Scoring:** Calculates an interpretable confidence score using probability, prediction margin, entropy, and OOD risk.
-- **LLM Fallback:** Uses few-shot LLM reasoning when conventional classification cannot confidently determine a category.
-- **Real-Time Monitoring:** Streams classified logs, incidents, alerts, and pipeline events through Socket.IO.
-- **Incident Correlation:** Groups related log events into meaningful incidents.
-- **Human-in-the-Loop Learning:** Allows analysts to review predictions and submit feedback.
-- **Model Lifecycle Management:** Supports retraining, model version tracking, and before-versus-after performance analysis.
-- **Enterprise-Style Access Control:** Implements JWT authentication and role-based authorization.
+- **Hybrid classification:** regex rules, Sentence-BERT embeddings, a calibrated classifier, and an optional LLM fallback.
+- **Knows what it doesn't know:** an OOD-aware abstain gate labels unfamiliar logs `unknown_anomaly` instead of guessing.
+- **Explainable confidence:** a blended score from probability, margin, entropy and OOD risk, with per-token contributions in the UI.
+- **Incident correlation:** groups related log events into incidents, with alerts, notifications and PDF reports.
+- **Real-time updates** over Socket.IO.
+- **Human-in-the-loop:** analysts can correct predictions; corrections feed model retraining.
+- **Role-based access control** (viewer, analyst, admin) with JWT authentication and an admin audit log.
+- **One classification entry point** for every ingestion route (single log, upload, web import, simulator, demo mode).
 
 ---
 
-# Features
+## Try It in 2 Minutes
 
-## 1. Hybrid AI Classification Engine
+After [setting up](#getting-started) and signing in:
 
-SmartLog AI uses a four-stage classification pipeline.
+1. **Playground:** paste `ERROR database connection timeout on db-01` and click **Classify**. You get the label, calibrated confidence, the stage trail, and which tokens supported or opposed the label.
+2. **Demo Mode:** runs a scripted 5-step scenario: normal traffic, an attack burst, an unseen CDN-poisoning line the system abstains on (about 21.6% confidence), an alert firing, and an incident being correlated and resolved.
+3. **Alerts** and **Incidents:** open the new incident and download its PDF report.
+4. **Ask SmartLog:** ask "Which incidents are open?" and get an answer that cites real incident IDs.
+5. **Settings:** sign in as admin, then as the read-only demo viewer, to see role-based access.
 
-```mermaid
-flowchart TD
-    A["Raw Log Input"] --> B["Stage 1: Regex Rule Engine"]
-    B --> C{"Matched?"}
-    C -->|Yes| R["Rule-Based Classification"]
-    C -->|No| D["Stage 2: Sentence-BERT"]
-    D --> E["Calibrated ML Classifier"]
-    E --> F{"Prediction Reliable?"}
-    F -->|Yes| G["Classified Prediction"]
-    F -->|No| H["Stage 3: DBSCAN Anomaly Analysis"]
-    H --> I["Stage 4: LLM Few-Shot Fallback"]
-    I --> J["LLM Suggested Prediction"]
-    R --> K["Confidence & Severity Evaluation"]
-    G --> K
-    J --> K
-    K --> L["Pipeline Result"]
-```
+---
 
-### Stage 1 — Rule-Based Classification
+## Features
 
-Uses predefined regular expressions and deterministic patterns to identify known log signatures.
+### 1. Hybrid AI Classification Engine
 
-- Fast classification for recognized patterns.
-- Handles known critical error signatures.
-- Reduces unnecessary ML inference.
-- Provides deterministic classification decisions.
+Every log goes through one pipeline. The Playground shows the stage trail for each decision.
 
-### Stage 2 — Semantic Machine Learning
+**Stage 1: Rule-based classification.** Regular expressions and deterministic patterns identify known signatures quickly, handle known critical errors, and avoid unnecessary model inference.
 
-Uses the `all-MiniLM-L6-v2` Sentence-BERT model to convert log messages into semantic embeddings.
+**Stage 2: Semantic machine learning.** The `all-MiniLM-L6-v2` Sentence-BERT model converts the normalised log into an embedding. A trained classifier predicts probabilities across eight log categories, and those probabilities are calibrated with `CalibratedClassifierCV` so they can be trusted as probabilities.
 
-These embeddings are passed to a trained and calibrated machine learning classifier.
+**Stage 3: Anomaly detection.** OOD risk is computed from cosine distances between the incoming embedding and its nearest training embeddings. DBSCAN clustering is used to group similar events on the **Anomalies** page. *DBSCAN is not applied during live single-log classification; see [Known Limitations](#known-limitations).*
 
-The classifier predicts probabilities across eight trainable log categories.
-
-Calibration is performed using `CalibratedClassifierCV`, improving the reliability of predicted probabilities.
-
-### Stage 3 — Anomaly Detection
-
-Uses DBSCAN clustering to identify unusual patterns and group similar log events.
-
-The system also calculates out-of-distribution (OOD) risk using cosine distances between the incoming log embedding and its nearest training embeddings.
-
-This helps distinguish familiar patterns from logs that differ significantly from the training distribution.
-
-### Stage 4 — LLM Few-Shot Fallback
-
-When the conventional classification stages cannot confidently establish a category, an LLM-based fallback provides a suggested classification using few-shot examples.
-
-LLM-generated predictions are explicitly marked:
+**Stage 4: LLM few-shot fallback.** When the earlier stages cannot establish a category confidently, an LLM can suggest one from few-shot examples. By default this stage uses an **offline mock provider**; a real provider is optional (see [Optional LLM provider](#optional-llm-provider)). LLM output is always treated cautiously:
 
 - `llm_suggested = true`
 - `needs_review = true`
-- Confidence band capped at Medium.
+- confidence band capped at Medium
 
-LLM suggestions are never automatically treated as high-confidence classifications.
+### 2. Explainable Confidence Scoring
 
----
-
-## 2. Explainable Confidence Scoring
-
-One of SmartLog AI's central features is its interpretable confidence scoring mechanism.
-
-Instead of relying on a classifier's raw probability alone, the platform combines four different measurements.
+Instead of showing a classifier's raw probability, SmartLog AI blends four measurements, each normalised to [0, 1]:
 
 | Symbol | Description |
 |---|---|
 | `p` | Calibrated top-1 prediction probability |
 | `m` | Margin between the top two predicted probabilities |
-| `H` | Normalized Shannon entropy |
+| `H` | Normalised Shannon entropy |
 | `r` | Out-of-distribution risk |
 
-All inputs are normalized to the range `[0, 1]`.
+**OOD risk**
 
-### OOD Risk Calculation
-
-The system calculates the mean cosine distance to the five nearest training embeddings.
-
-```text
-d = mean cosine distance to 5 nearest training embeddings
-
+```
+d = mean cosine distance to the 5 nearest training embeddings
 r = clip((d - D50) / (D90 - D50), 0, 1)
 ```
 
-Where:
+`D50` and `D90` are the median and 90th-percentile training-set distances, stored in `artifacts/calibration.json`.
 
-- `D50` represents the median training-set distance.
-- `D90` represents the 90th percentile training-set distance.
-- Both values are stored in `artifacts/calibration.json`.
+**Confidence formula**
 
-This creates a scale-free estimate of how unusual an incoming log is compared with the training distribution.
-
-### Confidence Formula
-
-The final confidence score is calculated as:
-
-```text
-confidence =
-100 × p^0.55
-    × (0.5 + 0.5 × m)^0.20
-    × (1 - H)^0.15
-    × (1 - 0.9 × r)^0.10
+```
+confidence = 100 × p^0.55
+                 × (0.5 + 0.5 × m)^0.20
+                 × (1 - H)^0.15
+                 × (1 - 0.9 × r)^0.10
 ```
 
-Each factor contributes to the final score:
+**Confidence bands**
 
-- Probability measures the strength of the leading prediction.
-- Margin measures separation between the leading classes.
-- Entropy measures uncertainty across the predicted distribution.
-- OOD risk penalizes unfamiliar patterns.
-
-The formula is deliberately interpretable, allowing the platform to display individual score contributions rather than presenting confidence as an unexplained number.
-
-### Confidence Bands
-
-| Score | Band | Interpretation |
+| Score | Band | Meaning |
 |---|---|---|
 | ≥ 85 | High | Eligible for automatic handling |
-| 60–84.99 | Medium | Requires review |
+| 60 to 84.99 | Medium | Requires review |
 | < 60 | Low | Escalated to human review |
 
-### Abstention Policy
+**Abstention policy.** The system abstains from assigning a normal category when:
 
-The system abstains from assigning a normal category when:
-
-```text
-p < 0.35
-
-OR
-
-(r > 0.75 AND p < 0.60)
+```
+p < 0.35   OR   (r > 0.75 AND p < 0.60)
 ```
 
-Abstained predictions are marked:
+Abstained predictions are marked `category = unknown_anomaly`, `abstained = true`, `band = Low`.
 
-```text
-category = unknown_anomaly
-abstained = true
-band = Low
+**Calibration metrics** reported on the Model Performance page: Expected Calibration Error (ECE), Brier score, negative log-likelihood (NLL), and reliability diagrams, evaluated both for the top-1 probability and for the final blended confidence.
+
+### 3. Severity Assessment
+
+```
+severity = max(level_severity, category_floor, keyword_severity)
 ```
 
-OOD risk is treated as a confidence penalty and review signal rather than an unconditional rejection of otherwise confident predictions.
-
-### Calibration Evaluation
-
-Calibration is evaluated at two levels:
-
-1. Calibrated top-1 class probability.
-2. Final blended confidence score.
-
-The following metrics are reported:
-
-- Expected Calibration Error (ECE)
-- Brier Score
-- Negative Log-Likelihood (NLL)
-- Reliability diagrams and calibration bins.
-
-This allows the reliability of the underlying classifier and the final confidence mechanism to be evaluated separately.
-
----
-
-## 3. Severity Assessment
-
-SmartLog AI determines incident severity by combining log level, category-specific severity floors, and critical keyword detection.
-
-```text
-severity =
-max(level_severity, category_floor, keyword_severity)
-```
-
-### Severity Mapping
-
-| Input | Severity |
+| Log level | Severity |
 |---|---|
 | INFO | Low |
 | WARN | Medium |
 | ERROR | High |
 | CRITICAL | Critical |
 
-### Category-Based Severity Floors
-
-| Category | Minimum Severity |
+| Category | Minimum severity |
 |---|---|
-| security_alert | High |
-| database_error | High |
-| payment_issue | High |
+| security_alert, database_error, payment_issue | High |
 | resource_usage | Medium |
 | user_action | Low |
 
-### Keyword-Based Escalation
+Keywords such as `breach`, `unauthorized`, `compromised`, `ransomware` raise severity to Critical; `outage`, `timeout`, `disk full`, `deadlock` raise it to High.
 
-| Keywords | Severity |
-|---|---|
-| breach, unauthorized, compromised, ransomware | Critical |
-| outage, down, timeout, disk full, 5xx, deadlock | High |
+A confidence guard prevents uncertain predictions from being auto-labelled Critical: below confidence 60, Critical is capped at High and `severity_unconfirmed = true` is recorded.
 
-A confidence guard prevents uncertain predictions from automatically receiving Critical severity.
+### 4. Real-Time Monitoring and Incident Management
 
-When confidence is below 60 and the calculated severity is Critical, severity is capped at High and `severity_unconfirmed = true` is recorded.
-
----
-
-## 4. Real-Time Monitoring and Incident Management
-
-The platform provides real-time visibility into incoming logs and incident activity.
-
-Key capabilities include:
-
-- Live log streaming.
-- Real-time classification updates.
-- Incident creation and status tracking.
-- Alert generation and acknowledgement.
-- Incident assignment and comments.
-- Pipeline-stage event tracking.
-- User-specific notifications.
+- Live log stream with real-time classification updates.
+- Incident creation, status tracking, assignment and comments.
+- Alert rules (count-based conditions over a time window), fired alerts and acknowledgement.
+- Notifications over email, Slack and PagerDuty channels (**simulated**, see limitations).
+- Pipeline-stage events, upload progress and demo-step events.
 - Historical log filtering and pagination.
 
-Socket.IO is used to communicate live events between the backend and frontend.
+Socket.IO carries these events: `log.classified`, `incident.created`, `incident.updated`, `alert.fired`, `notification.sent`, `pipeline.stage`, `upload.progress`, `demo.step`.
 
-### Supported Events
+### 5. Incident Correlation, Reports and Ask SmartLog
 
-| Event | Purpose |
-|---|---|
-| `log.classified` | New classified log |
-| `incident.created` | New incident |
-| `incident.updated` | Incident modification |
-| `alert.fired` | Alert triggered |
-| `notification.sent` | User notification |
-| `pipeline.stage` | Classification stage update |
-| `upload.progress` | Upload processing progress |
-| `demo.step` | Demo execution update |
+Related log events are grouped into incidents. Analysts can review an incident's logs, change its status, assign it, add comments, and download a **PDF incident report**. A **daily operations PDF** summarises the last 24 hours (log counts, category breakdown, severity distribution, top incidents). All PDF timestamps are in UTC.
 
----
+**Ask SmartLog** is a chat interface that answers questions about stored incidents and cites real incident IDs. The facts come from the database; the wording is produced by the configured LLM provider (an offline mock by default, clearly labelled in the UI).
 
-## 5. Incident Correlation and Investigation
+### 6. Anomaly Explorer
 
-Individual log messages can be difficult to investigate in isolation.
+Powered by DBSCAN over log embeddings: discover groups of similar events, see noise points, explore cluster distributions and scatter plots, re-cluster, and label discovered clusters.
 
-SmartLog AI provides incident correlation to group related events into meaningful incidents.
+### 7. Model Performance and Retraining
 
-Analysts can:
+- Classification metrics, calibration evaluation, ROC and precision-recall curves, reliability diagrams.
+- Model run history with before-and-after comparison between runs.
+- **Retraining** is an admin action that needs at least 10 analyst corrections. It fits a new model on the training pool plus stored corrections, scores it on the held-out test split, and records an **inactive** model run for comparison. It does not replace the active pipeline automatically.
+- Training scripts (`backend/ml/`) are separate from online inference (`backend/app/ml/`).
 
-- View incident details.
-- Track incident status.
-- Assign incidents.
-- Add investigation comments.
-- Review associated logs.
-- Generate PDF incident reports.
-- Access daily incident reports.
+### 8. Playground and Demo Mode
 
----
+- **Playground:** classify a single line (full stage trail, token contributions, normalised text) or many lines (sortable batch table). Requests use `persist=false`, so nothing is saved. The Level selector defaults to *Auto-detect from line*.
+- **Demo Mode:** a scripted scenario that writes 14 logs through the real pipeline and produces an alert and a resolved incident. Admins can remove everything it created with **Reset demo data**.
 
-## 6. Anomaly Explorer
+### 9. Upload and Web Import
 
-The Anomaly Explorer provides visibility into unusual log patterns and clustering results.
+Upload `.log` or `.txt` files for batch classification, or import from a public URL.
 
-Powered by DBSCAN, it supports:
+**Web import flow**
 
-- Discovering groups of similar log events.
-- Identifying noise and unusual patterns.
-- Exploring cluster distributions.
-- Visualizing anomaly scatter plots.
-- Re-clustering log embeddings.
-- Assigning labels to discovered clusters.
-
----
-
-## 7. Model Performance and Retraining
-
-SmartLog AI includes model lifecycle management and performance evaluation.
-
-The Model Performance section provides:
-
-- Classification performance metrics.
-- Calibration evaluation.
-- ROC curves.
-- Precision-Recall curves.
-- Reliability diagrams.
-- Model run history.
-- Before-and-after retraining comparisons.
-
-Retraining is performed independently from online inference.
-
-Training scripts generate versioned artifacts, while the application loads the generated models.
-
-Each retraining operation creates a new model run and artifact directory, allowing model versions to be compared.
-
----
-
-## 8. Web Import
-
-SmartLog AI supports importing logs directly from publicly accessible URLs.
-
-Users can paste a URL containing log or error information and preview extracted log lines before ingestion.
-
-### Processing Flow
-
-```text
-Public URL
-    ↓
-URL Validation
-    ↓
-Secure Fetching
-    ↓
-Content Extraction
-    ↓
-Log Line Filtering
-    ↓
-Preview
-    ↓
-Hybrid Classification Pipeline
-    ↓
-Optional Persistence and Correlation
+```
+Public URL → validation → secure fetch → content extraction → log-line filtering
+          → preview → hybrid pipeline → optional persistence and correlation
 ```
 
-### Security Restrictions
+**Security restrictions:** HTTP/HTTPS only; 10 s timeout; 1 MB response cap; at most three redirects; respects `robots.txt`; rejects loopback, private, link-local and metadata addresses; revalidates redirect destinations; removes duplicate lines; limits extraction to 500 lines. HTML extraction prefers `<pre>` and `<code>` before falling back to visible log-like lines.
 
-The web importer implements several protective restrictions:
+### 10. Human-in-the-Loop Feedback
 
-- Only HTTP and HTTPS URLs are accepted.
-- 10-second request timeout.
-- 1 MB response-size limit.
-- Maximum of three redirects.
-- Respects `robots.txt`.
-- Rejects loopback, private, link-local, and metadata IP addresses.
-- Revalidates redirect destinations.
-- Extracts plain-text and HTML log content.
-- Removes duplicate lines.
-- Limits extraction to 500 lines.
+Analysts review predictions and submit corrections. Feedback records and summary statistics support evaluation and retraining:
 
-HTML extraction prioritizes `<pre>` and `<code>` elements before falling back to visible log-like lines.
-
-**Limitations:** No crawling, JavaScript rendering, cookies, or authenticated pages. Only one URL is processed per request.
-
-The resolve-then-connect validation is not complete protection against DNS rebinding. A production deployment should pin the resolved IP address during connection.
+```
+Prediction → analyst review → correction → feedback store → retrain → new model run → compare
+```
 
 ---
 
-## 9. Human-in-the-Loop Feedback
-
-SmartLog AI incorporates analyst feedback into its model improvement workflow.
-
-Analysts can review predictions and submit corrections when classifications are inaccurate.
-
-The platform maintains feedback records and summary statistics to support evaluation and future retraining.
-
-This creates a continuous improvement cycle:
+## System Architecture
 
 ```mermaid
 flowchart LR
-    A["Log Classification"] --> B["Analyst Review"]
-    B --> C["Feedback Submission"]
-    C --> D["Feedback Dataset"]
-    D --> E["Model Retraining"]
-    E --> F["New Model Version"]
-    F --> A
+    A[Log sources<br/>single line · upload · web import<br/>simulator · demo mode] --> B[FastAPI<br/>REST + Socket.IO]
+    B --> C[HybridPipeline.classify]
+    subgraph C [Hybrid pipeline]
+        direction TB
+        C1[Preprocess<br/>mask ts / ids / numbers] --> C2[Stage 1<br/>regex rules]
+        C2 --> C3[Stage 2<br/>SBERT + calibrated classifier]
+        C3 --> C4[OOD risk +<br/>abstain gate]
+        C4 --> C5[Stage 4<br/>LLM fallback]
+    end
+    C --> D[(SQLite)]
+    D --> E[Incident correlation]
+    E --> F[Alert rules<br/>+ simulated notifications]
+    D --> G[React UI<br/>dashboard · incidents · anomalies<br/>model performance · chat]
+    F --> G
+    G --> H[Analyst feedback]
+    H --> I[Retrain<br/>new inactive model run]
+    I --> D
 ```
 
----
+### Single classification pipeline
 
-# System Architecture
-
-SmartLog AI follows a modular client-server architecture with clearly separated application, machine learning, service, and storage layers.
-
-```mermaid
-flowchart TB
-    subgraph CLIENT["Frontend"]
-        SPA["React 19 SPA"]
-        SOCKET["Socket.IO Client"]
-    end
-
-    subgraph BACKEND["FastAPI Backend"]
-        API["REST API /api/v1"]
-        WS["Socket.IO"]
-        SERVICE["Service Layer"]
-        PIPELINE["HybridPipeline"]
-        SIM["Log Simulator"]
-    end
-
-    subgraph AI["AI and ML Layer"]
-        RULE["Regex Engine"]
-        SBERT["Sentence-BERT"]
-        CLASSIFIER["Calibrated Classifier"]
-        DBSCAN["DBSCAN"]
-        LLM["LLM Provider"]
-    end
-
-    subgraph STORAGE["Storage and Artifacts"]
-        DB[("SQLite Database")]
-        ART["Model Artifacts"]
-        DATA["Training Datasets"]
-    end
-
-    SPA --> API
-    SOCKET <--> WS
-    API --> SERVICE
-    WS <--> SERVICE
-    SERVICE --> PIPELINE
-    SIM --> SERVICE
-
-    PIPELINE --> RULE
-    RULE --> SBERT
-    SBERT --> CLASSIFIER
-    CLASSIFIER --> DBSCAN
-    DBSCAN --> LLM
-
-    PIPELINE --> DB
-    PIPELINE --> ART
-    DATA --> SBERT
-    SERVICE --> DB
-```
-
-## Core Design Principle: Single Classification Pipeline
-
-Every log ingestion route uses the same classification entry point:
+Every ingestion route calls the same entry point:
 
 ```python
-HybridPipeline.classify(
-    raw_text,
-    ts,
-    system,
-    level
-) -> PipelineResult
+HybridPipeline.classify(raw_text, ts, system, level) -> PipelineResult
 ```
 
-This includes:
+The same immutable `PipelineResult` is used for persistence, frontend rendering, incident correlation and alert evaluation, so behaviour is consistent across sources.
 
-- Individual log classification.
-- Batch uploads.
-- Web import.
-- Log simulator.
-- Demo mode.
+### Training and inference are separate
 
-The same immutable `PipelineResult` is used for persistence, frontend rendering, incident correlation, and alert processing.
-
-This ensures consistent classification behaviour across all ingestion sources.
-
-## Separation of Training and Inference
-
-The architecture separates offline model training from online inference.
-
-```text
+```
 backend/
-├── ml/          # Training and evaluation scripts
+├── ml/        # offline training and evaluation scripts
 └── app/
-    └── ml/      # Model loading and inference
+    └── ml/    # model loading and online inference
 ```
 
-Training scripts generate model artifacts in `/artifacts`.
-
-The application loads those artifacts for inference.
-
-Retraining creates a new model version and artifact directory, followed by an in-process model replacement.
+Training scripts write versioned artifacts to `artifacts/`; the application loads them for inference.
 
 ---
 
-# Technology Stack
+## Technology Stack
 
-## Backend
+**Backend**
 
 | Technology | Purpose |
 |---|---|
-| Python 3.12 | Core programming language |
-| FastAPI | REST API framework |
-| SQLAlchemy 2.0 | ORM and database interaction |
-| SQLite | Relational database |
-| Pydantic v2 | Data validation |
-| python-socketio | Real-time communication |
-| JWT | Authentication |
-| bcrypt | Password hashing |
+| Python 3.12 | Core language |
+| FastAPI | REST API |
+| SQLAlchemy 2.0 | ORM |
+| SQLite | Database |
+| Pydantic v2 | Validation |
+| python-socketio | Real-time events |
+| JWT, bcrypt | Authentication and password hashing |
 | ReportLab | PDF generation |
 
-## Artificial Intelligence and Machine Learning
+**AI / ML**
 
 | Technology | Purpose |
 |---|---|
-| Sentence Transformers | Semantic text embeddings |
-| all-MiniLM-L6-v2 | Sentence embedding model |
-| scikit-learn | Machine learning and evaluation |
-| CalibratedClassifierCV | Probability calibration |
-| DBSCAN | Density-based anomaly clustering |
-| LLM Provider | Few-shot classification fallback |
+| Sentence Transformers (`all-MiniLM-L6-v2`) | Semantic embeddings |
+| scikit-learn | Classifier, evaluation |
+| `CalibratedClassifierCV` | Probability calibration |
+| DBSCAN | Density-based clustering |
 | NumPy | Numerical computation |
+| LLM provider (mock by default) | Few-shot fallback, chat wording |
 
-## Frontend
+**Frontend**
 
 | Technology | Purpose |
 |---|---|
-| React 19 | User interface |
-| Vite | Development and build tooling |
-| TypeScript | Type safety |
+| React 19 + TypeScript | UI |
+| Vite | Dev server and build |
 | Tailwind CSS v4 | Styling |
 | TanStack Query | Server-state management |
-| Recharts | Data visualization |
-| Socket.IO Client | Real-time updates |
-| Framer Motion | UI animations |
-| Lucide React | Icons |
+| Recharts | Charts |
+| Socket.IO client | Real-time updates |
+| Framer Motion, Lucide React | Animation and icons |
 
 ---
 
-# Database Architecture
+## Database
 
-SmartLog AI uses SQLite with SQLAlchemy 2.0 for persistent storage.
-
-The database supports:
-
-- User accounts and roles.
-- Authentication and session management.
-- Classified log predictions.
-- Incident records.
-- Incident comments and assignments.
-- Alerts and notifications.
-- Analyst feedback.
-- Model runs and evaluation metrics.
-- Classification rules.
-- Application settings.
-- Audit records.
-- API key management.
-- Upload history and results.
-
-Refer to [`docs/02-DB-SCHEMA.md`](docs/02-DB-SCHEMA.md) for the complete database schema, including tables, columns, indexes, relationships, and constraints.
+SQLite with SQLAlchemy 2.0 stores users and roles, classified log predictions, incidents (with comments and assignments), alerts and notifications, analyst feedback, model runs and metrics, classification rules, platform settings, audit records, API keys, and upload history. See [`docs/02-DB-SCHEMA.md`](docs/02-DB-SCHEMA.md) for tables, columns, indexes and constraints.
 
 ---
 
-# API Documentation
+## API Documentation
 
-All backend REST endpoints are organized under:
+REST endpoints live under `/api/v1`. The authoritative, always-current list is the interactive Swagger UI at **http://localhost:8000/docs**. Main groups:
 
-```text
-/api/v1
-```
-
-| Module | Endpoints |
+| Module | Examples |
 |---|---|
-| Authentication | `/auth/register`, `/auth/login`, `/auth/me`, `/auth/refresh` |
-| Users | `/users`, `/users/{id}/role` |
+| Authentication | `/auth/login`, `/auth/me`, `/auth/refresh` |
+| Users | `/users`, `/users/{id}` |
 | Logs | `/logs`, `/logs/{id}`, `/logs/classify`, `/logs/ingest` |
 | Uploads | `/uploads`, `/uploads/{id}`, `/uploads/{id}/results` |
-| Web Import | `/web/preview`, `/web/ingest` |
+| Web import | `/web/preview`, `/web/ingest` |
 | Incidents | `/incidents`, `/incidents/{id}`, `/incidents/{id}/comments` |
 | Feedback | `/feedback`, `/feedback/summary` |
 | Anomalies | `/anomalies/clusters`, `/anomalies/recluster`, `/anomalies/scatter` |
 | Models | `/models/metrics`, `/models/runs`, `/models/retrain`, `/models/curve` |
-| Rules | `/rules` |
-| Alerts | `/alerts`, `/alerts/{id}/ack` |
-| Analytics | `/analytics/overview`, `/timeseries`, `/heatmap`, `/pipeline-stages`, `/categories`, `/severity`, `/latency` |
+| Rules and alerts | `/rules`, `/alerts`, `/alerts/{id}/ack` |
+| Analytics | `/analytics/overview`, `/timeseries`, `/heatmap`, `/pipeline-stages`, `/categories`, `/severity`, `/latency`, `/daily.pdf` |
 | Chat | `/chat`, `/chat/sessions` |
-| Administration | `/admin/settings`, `/admin/reset-demo`, `/admin/audit`, `/admin/api-keys` |
+| Admin | `/admin/settings`, `/admin/audit`, `/admin/api-keys`, demo reset |
 | Demo | `/demo/start`, `/demo/stop`, `/demo/status` |
 | Operations | `/health`, `/ready` |
 
-Interactive API documentation is available through FastAPI Swagger UI at:
-
-```text
-/docs
-```
-
 ---
 
-# Authentication and Role-Based Access Control
+## Authentication and Role-Based Access Control
 
-SmartLog AI implements JWT-based authentication and role-based access control (RBAC).
-
-### Supported Roles
+JWT authentication, bcrypt password hashing, FastAPI dependency-based authorisation (`require_role()` on mutating endpoints), role-aware Socket.IO rooms, and an admin audit log.
 
 | Role | Permissions |
 |---|---|
-| Viewer | Read-only access to analytics, logs, and incidents |
-| Analyst | Viewer permissions + classification, feedback, comments, incident status, and rule management |
-| Admin | Analyst permissions + user management, settings, demo reset, and model retraining |
+| **Viewer** | Read-only access to analytics, logs and incidents |
+| **Analyst** | Viewer permissions, plus classification, feedback, comments, incident status, alert rules, alert acknowledgement and starting Demo Mode |
+| **Admin** | Analyst permissions, plus user management, platform settings, audit log, demo reset and model retraining |
 
-### Security Implementation
-
-- JWT-based authentication.
-- Password hashing using bcrypt.
-- Role-specific API permissions.
-- Protected application routes.
-- Authorization checks through FastAPI dependencies.
-- `require_role()` enforcement on mutating endpoints.
-- Role-aware Socket.IO event rooms.
-- Admin audit logging.
-
-Mutating API permissions are validated through RBAC tests.
+Admin-only endpoints return `403` for analyst and viewer accounts, and the Settings page shows only the profile and theme options to non-admins.
 
 ---
 
-# Getting Started
+## Getting Started
 
-## Prerequisites
+### Prerequisites
 
-- Python 3.12
-- Node.js and npm
-- Git
+Python 3.12, Node.js with npm, and Git.
 
-## Clone the Repository
+### 1. Clone and set up the backend
 
 ```bash
-git clone <YOUR_REPOSITORY_URL>
-cd SmartLog-AI
-```
+git clone https://github.com/ridhimimani123-pixel/SmartLog-AI-.git
+cd SmartLog-AI-
 
-## Backend Setup
-
-```bash
 cd backend
-
 python -m venv .venv
-```
-
-Activate the virtual environment.
-
-**Windows PowerShell:**
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-**Linux / macOS:**
-
-```bash
-source .venv/bin/activate
-```
-
-Install backend dependencies:
-
-```bash
+.venv\Scripts\Activate.ps1          # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
+cd ..
+
+copy .env.example .env              # Linux/macOS: cp .env.example .env
 ```
 
-Configure the backend environment variables using the provided environment template.
+### 2. Start the backend (from the repository root)
 
-Start the FastAPI server using the project's configured application entry point.
-
-The API documentation is accessible at:
-
-```text
-http://localhost:8000/docs
+```bash
+python -m uvicorn app.main:app --port 8000 --app-dir backend
 ```
 
-## Frontend Setup
+Wait for `Application startup complete` (the first start can take 10 to 30 seconds while the SBERT model loads). API docs: http://localhost:8000/docs.
+
+Trained artifacts are included in `artifacts/`. If they are missing, generate them with the scripts in `backend/ml/` (`generate_dataset.py`, then `train.py`). The embedding cache (`artifacts/embedding_cache/`) is not committed and is rebuilt automatically.
+
+### 3. Start the frontend
 
 ```bash
 cd frontend
-
 npm install
 npm run dev
 ```
 
-Open the local development URL printed by Vite.
+Open http://localhost:5173.
 
-**Note:** Configure the backend URL and other required environment variables according to the project's environment template. Run the model training and artifact-generation scripts before starting inference if the required artifacts are not already available.
+### Demo login
+
+On the login page click **Click to fill** (admin: `admin@smartlog.ai` / `Admin@123`), or **Continue as demo viewer** for read-only access. Analyst and viewer demo accounts are created by the seed script (`backend/app/db/seed.py`).
+
+### Optional LLM provider
+
+By default the LLM stage and Ask SmartLog use an offline mock. To use a real provider, set these in `.env`:
+
+```
+LLM_PROVIDER=openai_compatible
+LLM_API_KEY=...
+LLM_BASE_URL=...
+LLM_MODEL=...
+```
+
+Never commit `.env`; it is excluded by `.gitignore`.
 
 ---
 
-# Project Documentation
+## Testing
 
-Detailed design and implementation documentation is maintained in the `docs/` directory.
+The backend has 113 automated tests (`pytest`) covering data generation and preprocessing, the ML pipeline, confidence scoring and calibration, anomaly detection, API behaviour, authentication, RBAC enforcement, ingestion consistency, PDF generation and result persistence. The frontend builds with zero TypeScript errors (`npm run build`).
+
+```bash
+pytest backend/tests
+```
+
+---
+
+## Project Documentation
 
 | Document | Description |
 |---|---|
-| [Architecture](docs/01-ARCHITECTURE.md) | System architecture, AI pipeline, confidence formula, API design, and non-functional requirements |
-| [Database Schema](docs/02-DB-SCHEMA.md) | Complete database design, tables, columns, indexes, and constraints |
-| [Roadmap](docs/03-ROADMAP.md) | Development milestones, implementation details, acceptance criteria, and setup commands |
+| [`docs/01-ARCHITECTURE.md`](docs/01-ARCHITECTURE.md) | Architecture, AI pipeline, confidence formula, API design |
+| [`docs/02-DB-SCHEMA.md`](docs/02-DB-SCHEMA.md) | Database design |
+| [`docs/`](docs/) | Roadmap and further design notes |
 
 ---
 
-# Testing and Quality Assurance
+## Design Philosophy
 
-The project includes testing across its core components.
-
-Testing areas include:
-
-- Data generation and preprocessing.
-- ML pipeline classification.
-- Confidence scoring and calibration.
-- Anomaly detection.
-- API functionality.
-- Authentication and authorization.
-- RBAC enforcement.
-- Log ingestion consistency.
-- Classification result persistence.
-
-Tests can be executed using the project's configured test suite.
+1. **Reliability over blind automation.** Predictions are judged by calibrated probabilities, uncertainty and OOD risk.
+2. **Explainability over black boxes.** Every classification keeps a decision trail users can inspect.
+3. **Consistency across ingestion sources.** One pipeline serves every route.
+4. **Human oversight.** Uncertain classifications and all LLM suggestions remain subject to review.
 
 ---
 
-# Design Philosophy
+## Known Limitations
 
-SmartLog AI is built around four important principles:
+Stated plainly, so results are read in the right context:
 
-**1. Reliability over blind automation**
-
-Predictions are evaluated using calibrated probabilities, uncertainty measurements, and OOD risk.
-
-**2. Explainability over black-box decisions**
-
-Each classification maintains a decision trail, allowing users to understand how the system arrived at a prediction.
-
-**3. Consistency across ingestion sources**
-
-Every ingestion route uses the same classification pipeline.
-
-**4. Human oversight over unrestricted AI decisions**
-
-Uncertain classifications and all LLM-generated suggestions remain subject to human review.
+- **DBSCAN is not used in live classification.** When measured, it collapsed to a single cluster for per-log use, so Stage 3 clustering is skipped when classifying a single log. DBSCAN is used on the Anomalies page, and OOD risk is computed in the live pipeline.
+- **The LLM stage is an offline mock by default.** Incident summaries and Ask SmartLog wording come from a mock provider unless `LLM_PROVIDER` is configured. Facts and citations always come from the database, and the UI labels mock output as such. Mock root-cause text is generic and may not match a specific incident's logs.
+- **Training data is synthetic.** Reported metrics reflect a generated dataset, not production traffic.
+- **Demo Mode inputs are scripted.** Classification, abstention, correlation and alerts are computed live, but the 14 input lines are fixed.
+- **Notifications are simulated.** Email, Slack and PagerDuty entries are recorded in the app; nothing leaves the server.
+- **Retraining** needs at least 10 analyst corrections and records an inactive model run; it does not swap the active pipeline.
+- **Time zones.** The UI shows local time with a zone label; PDFs use UTC. The source-by-hour heatmap receives whole UTC hours from the API and shifts them to local time, so it can be off by up to an hour in half-hour time zones.
+- **Web Import** handles static public pages only: no crawling, JavaScript rendering, cookies or authenticated pages, and one URL per request. Resolve-then-connect validation is not complete protection against DNS rebinding; a production deployment should pin the resolved IP during connection.
+- **SQLite** is used for simplicity; a production deployment would use PostgreSQL.
 
 ---
 
-# Future Scope
+## Future Scope
 
-Potential extensions include:
-
-- Distributed log ingestion and streaming.
-- PostgreSQL-based production storage.
-- Advanced temporal anomaly detection.
-- Multi-tenant enterprise deployment.
-- More sophisticated incident correlation.
-- Continuous model evaluation and drift monitoring.
-- Scalable background processing.
-- Integration with external observability platforms.
+- Distributed log ingestion and streaming
+- PostgreSQL-based production storage
+- Temporal anomaly detection
+- Multi-tenant deployment
+- More sophisticated incident correlation
+- Continuous evaluation and drift monitoring
+- Scalable background processing
+- Integration with external observability platforms
 
 ---
 
-# Project Information
+## Project Information
 
-**Project:** SmartLog AI
+**Project:** SmartLog AI · **Domain:** AI, machine learning, log analytics, AIOps
+**Architecture:** hybrid AI classification pipeline
+**Backend:** Python, FastAPI, SQLAlchemy, SQLite · **Frontend:** React, TypeScript
+**ML:** Sentence-BERT, scikit-learn, DBSCAN · **Communication:** REST API, Socket.IO
 
-**Domain:** Artificial Intelligence · Machine Learning · Log Analytics · AIOps
-
-**Architecture:** Hybrid AI Classification Pipeline
-
-**Backend:** Python · FastAPI
-
-**Frontend:** React · TypeScript
-
-**Database:** SQLite · SQLAlchemy
-
-**ML:** Sentence-BERT · scikit-learn · DBSCAN
-
-**Communication:** REST API · Socket.IO
-
----
-
-<p align="center">
-
-### SmartLog AI
-
-**Turning raw system logs into intelligent incident insights.**
-
-</p>
+*Turning raw system logs into intelligent incident insights.*
