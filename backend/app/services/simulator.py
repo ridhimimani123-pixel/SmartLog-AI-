@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import random
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -21,6 +22,8 @@ from app.realtime import emit
 from app.services.alerts import evaluate_rules
 from app.services.incidents import correlate_recent
 from app.services.ingest import classify_and_store, system_lookup
+
+logger = logging.getLogger(__name__)
 
 SCENARIO_CATEGORIES = {
     "db_outage": "database_error",
@@ -161,9 +164,11 @@ async def _run(app) -> None:
                 state.emitted += written
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # noqa: BLE001 - the simulator must not die silently
-            state.last_error = str(exc)
-            emit("simulator.error", {"error": str(exc)}, room="authenticated")
+        except Exception as exc:  # noqa: BLE001 - one failed tick must not stop the loop
+            # Transient failures (e.g. a SQLite lock while an upload commits) are
+            # expected under load: log them and let the next tick try again. Do not
+            # surface them in the UI, which would flash a red error for one tick.
+            logger.warning("Simulator tick failed, continuing: %s", exc)
 
 
 async def start(app, interval: float | None = None) -> SimulatorState:

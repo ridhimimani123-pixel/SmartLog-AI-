@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Activity, Pause, Play, Radio, RefreshCw, Square, Zap } from 'lucide-react'
 import { api } from '../lib/api'
-import { parseApiDate } from '../lib/format'
+import { formatDateTime, parseApiDate } from '../lib/format'
 import { useSocketEvent, useSocketStatus } from '../hooks/useSocket'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
@@ -280,7 +280,7 @@ export default function LiveMonitor() {
                           </p>
                         </div>
                         <span className="text-[10px] text-muted">
-                          {new Date(incident.receivedAt).toLocaleTimeString()}
+                          {formatDateTime(new Date(incident.receivedAt).toISOString())}
                         </span>
                       </div>
                     </li>

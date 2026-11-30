@@ -227,15 +227,20 @@ export default function Dashboard() {
   const pipeline = useAnalytics<PipelineResponse>('/analytics/pipeline-stages', { hours: Math.max(hours, 168) })
   const latency = useAnalytics<LatencyResponse>('/analytics/latency', { limit: 5000 })
   const incidents = useAnalytics<IncidentListResponse>('/incidents', { page: 1, size: 200 })
+  // Ask for a single row and read `total`, so the card is not limited by the
+  // page size used for the incident chart below.
+  const criticalIncidentCount = useAnalytics<IncidentListResponse>('/incidents', {
+    severity: 'Critical',
+    page: 1,
+    size: 1,
+  })
 
   const unknownAnomalies = useMemo(() => {
     const item = categories.data?.items.find((i) => i.category === 'unknown_anomaly')
     return item?.count ?? 0
   }, [categories.data])
 
-  const criticalIncidents = useMemo(() => {
-    return (incidents.data?.items ?? []).filter((i) => i.severity === 'Critical').length
-  }, [incidents.data])
+  const criticalIncidents = criticalIncidentCount.data?.total ?? 0
 
   const mediumLowShare = useMemo(() => {
     const o = overview.data
