@@ -1,4 +1,4 @@
-"""Incident correlation: time window + service + embedding similarity."""
+"""Incident correlation: log timestamps + service/category + embedding similarity."""
 
 from __future__ import annotations
 
@@ -11,13 +11,17 @@ import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.constants import SEVERITY_RANK, SEVERITIES, category_label
+from app.core.constants import SEVERITY_RANK, SEVERITIES, UNKNOWN_CATEGORY, category_label
 from app.db.models import Incident, IncidentLog, Log, Prediction, utcnow
 from app.realtime import emit
 from app.services.llm import get_provider, log_llm_call
 
 SIMILARITY_FLOOR = 0.55
-BUCKET_SECONDS = 300
+#: Two incidents of the same category/service that are this close in time are the
+#: same story; new logs are attached instead of opening a duplicate.
+MERGE_TOLERANCE = timedelta(minutes=15)
+#: Routine activity never deserves an incident, however many lines it has.
+ROUTINE_CATEGORIES = frozenset({UNKNOWN_CATEGORY, "user_action"})
 
 
 def next_code(db: Session) -> str:
@@ -27,6 +31,26 @@ def next_code(db: Session) -> str:
 
 def _highest_severity(values: list[str]) -> str:
     return max(values, key=lambda value: SEVERITY_RANK.get(value, 0)) if values else "Medium"
+
+
+def _incident_severity(values: list[str]) -> str:
+    """Severity reached by at least 20% of the logs.
+
+    A single alarming line inside a long routine burst must not label the whole
+    incident Critical; small groups (where 20% rounds to one log) still keep the
+    highest severity they contain.
+    """
+    if not values:
+        return "Medium"
+    threshold = max(1, int(len(values) * 0.2))
+    for severity in reversed(SEVERITIES):
+        if sum(1 for value in values if SEVERITY_RANK.get(value, 0) >= SEVERITY_RANK[severity]) >= threshold:
+            return severity
+    return "Low"
+
+
+def _worst(left: str, right: str) -> str:
+    return left if SEVERITY_RANK.get(left, 0) >= SEVERITY_RANK.get(right, 0) else right
 
 
 def create_incident(
@@ -49,7 +73,7 @@ def create_incident(
         title=title
         or f"{category_label(category)} clustered across {', '.join(services[:3])}",
         status="open",
-        severity=_highest_severity(severities),
+        severity=_incident_severity(severities),
         category=category,
         window_start=started,
         window_end=ended,
@@ -128,40 +152,129 @@ def _mean_pairwise_similarity(vectors: np.ndarray) -> float:
     return float(np.mean(upper))
 
 
+def _find_open_incident(
+    db: Session,
+    *,
+    category: str,
+    service: str,
+    start,
+    end,
+) -> Incident | None:
+    """An open incident of the same category/service whose window is close enough."""
+    candidates = db.execute(
+        select(Incident)
+        .where(
+            Incident.status == "open",
+            Incident.category == category,
+            Incident.window_end >= start - MERGE_TOLERANCE,
+            Incident.window_start <= end + MERGE_TOLERANCE,
+        )
+        .order_by(Incident.window_end.desc())
+        .limit(10)
+    ).scalars().all()
+    for incident in candidates:
+        if service in json.loads(incident.services or "[]"):
+            return incident
+    return None
+
+
+def _merge_incident(
+    db: Session,
+    incident: Incident,
+    logs: list[Log],
+    predictions: dict[int, Prediction],
+) -> Incident:
+    """Attach new logs to an open incident and refresh its counters."""
+    attached = {
+        row[0]
+        for row in db.execute(
+            select(IncidentLog.log_id).where(IncidentLog.incident_id == incident.id)
+        ).all()
+    }
+    added = [log for log in logs if log.id not in attached]
+    if not added:
+        return incident
+    for log in added:
+        db.add(IncidentLog(incident_id=incident.id, log_id=log.id))
+
+    previous_count = incident.log_count
+    severities = [predictions[log.id].severity for log in added if log.id in predictions]
+    confidences = [predictions[log.id].confidence for log in added if log.id in predictions]
+    total = previous_count + len(added)
+    if total:
+        incident.avg_confidence = (
+            incident.avg_confidence * previous_count + sum(confidences)
+        ) / total
+    incident.log_count = total
+    incident.severity = _worst(incident.severity, _incident_severity(severities))
+    incident.window_start = min(incident.window_start, min(log.ts for log in added))
+    incident.window_end = max(incident.window_end, max(log.ts for log in added))
+    first_ids = [log.id for log in added] + ([incident.first_log_id] if incident.first_log_id else [])
+    last_ids = [log.id for log in added] + ([incident.last_log_id] if incident.last_log_id else [])
+    incident.first_log_id = min(first_ids)
+    incident.last_log_id = max(last_ids)
+    db.flush()
+    emit(
+        "incident.updated",
+        {
+            "incident_id": incident.id,
+            "code": incident.code,
+            "title": incident.title,
+            "severity": incident.severity,
+            "category": incident.category,
+            "log_count": incident.log_count,
+            "services": json.loads(incident.services or "[]"),
+        },
+        room="authenticated",
+    )
+    return incident
+
+
 def correlate_recent(
     db: Session,
     pipeline,
     *,
     since_minutes: int = 15,
     min_logs: int = 4,
-    max_groups: int = 5,
+    max_groups: int = 10,
     provider=None,
+    batch_id: int | None = None,
 ) -> list[Incident]:
-    """Group unassigned logs by service/category/5-minute bucket, verify with embeddings."""
-    since = utcnow() - timedelta(minutes=since_minutes)
+    """Group unassigned logs by category/service on their own timestamps.
+
+    ``batch_id`` correlates exactly the logs an ingest request wrote, so a file
+    whose lines are months old is still bundled as one story regardless of
+    arrival time. Without it the simulator path keeps its rolling look-back.
+    """
+    if batch_id is not None:
+        scope = Log.ingest_batch_id == batch_id
+    else:
+        scope = Log.ts >= utcnow() - timedelta(minutes=since_minutes)
     rows = db.execute(
         select(Log, Prediction)
         .join(Prediction, Prediction.log_id == Log.id)
         .outerjoin(IncidentLog, IncidentLog.log_id == Log.id)
-        .where(IncidentLog.log_id.is_(None), Log.ts >= since)
-        .order_by(Log.ts.asc())
+        .where(IncidentLog.log_id.is_(None), scope)
+        .order_by(Log.ts.asc(), Log.id.asc())
     ).all()
     if not rows:
         return []
 
-    groups: dict[tuple[str, str, int], list[tuple[Log, Prediction]]] = defaultdict(list)
+    groups: dict[tuple[str, str], list[tuple[Log, Prediction]]] = defaultdict(list)
     for log, prediction in rows:
-        bucket = int(log.ts.replace(second=0, microsecond=0).timestamp() // BUCKET_SECONDS)
-        groups[(log.service, prediction.category, bucket)].append((log, prediction))
+        groups[(prediction.category, log.service or "unknown")].append((log, prediction))
 
-    created: list[Incident] = []
-    for (_service, category, _bucket), members in sorted(
+    touched: list[Incident] = []
+    for (category, service), members in sorted(
         groups.items(), key=lambda item: len(item[1]), reverse=True
     ):
-        if len(members) < min_logs:
-            continue
-        if len(created) >= max_groups:
+        if len(touched) >= max_groups:
             break
+        if len(members) < min_logs or category in ROUTINE_CATEGORIES:
+            continue
+        severities = [prediction.severity for _log, prediction in members]
+        if SEVERITY_RANK.get(_highest_severity(severities), 0) < SEVERITY_RANK["Medium"]:
+            continue
         sample = members[:40]
         vectors = pipeline.embedder.encode([log.normalized_text for log, _ in sample])
         if _mean_pairwise_similarity(np.asarray(vectors)) < SIMILARITY_FLOOR:
@@ -169,7 +282,17 @@ def correlate_recent(
         logs = [log for log, _ in members]
         predictions = {log.id: prediction for log, prediction in members}
         services = sorted({log.service for log in logs})
-        created.append(
+        existing = _find_open_incident(
+            db,
+            category=category,
+            service=service,
+            start=logs[0].ts,
+            end=logs[-1].ts,
+        )
+        if existing is not None:
+            touched.append(_merge_incident(db, existing, logs, predictions))
+            continue
+        touched.append(
             create_incident(
                 db,
                 category=category,
@@ -180,7 +303,7 @@ def correlate_recent(
             )
         )
     db.flush()
-    return created
+    return touched
 
 
 def incident_to_dict(incident: Incident, *, comment_count: int = 0) -> dict[str, Any]:

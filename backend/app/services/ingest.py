@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Log, ModelRun, Prediction, System, utcnow
+from app.ml.preprocess import preprocess
 from app.realtime import emit
 
 
@@ -31,8 +32,7 @@ def _token_contributions(result: Any) -> list[dict[str, Any]]:
     return items
 
 
-def store_result(
-    db: Session,
+def _build_log(
     result: Any,
     *,
     raw_text: str,
@@ -43,13 +43,11 @@ def store_result(
     level: str,
     source: str,
     upload_id: int | None = None,
-    model_run_id: int | None = None,
     systems: dict[str, int] | None = None,
-) -> tuple[Log, Prediction]:
-    systems = systems or system_lookup(db)
-    log = Log(
+) -> Log:
+    return Log(
         ts=ts or utcnow(),
-        system_id=systems.get(system_key or ""),
+        system_id=(systems or {}).get(system_key or ""),
         service=service[:80],
         host=(host or None) and str(host)[:80],
         level=level,
@@ -59,12 +57,12 @@ def store_result(
         source=source,
         ingest_batch_id=upload_id,
     )
-    db.add(log)
-    db.flush()
 
-    prediction = Prediction(
-        log_id=log.id,
-        model_run_id=model_run_id if model_run_id is not None else active_model_run_id(db),
+
+def _build_prediction(result: Any, log_id: int, *, model_run_id: int | None) -> Prediction:
+    return Prediction(
+        log_id=log_id,
+        model_run_id=model_run_id,
         category=result.category,
         severity=result.severity,
         confidence=float(result.confidence),
@@ -92,9 +90,9 @@ def store_result(
         severity_unconfirmed=bool(result.severity_unconfirmed),
         latency_ms=float(result.latency_ms),
     )
-    db.add(prediction)
-    db.flush()
 
+
+def _emit_classified(log: Log, prediction: Prediction) -> None:
     emit(
         "log.classified",
         {
@@ -111,7 +109,141 @@ def store_result(
         },
         room="authenticated",
     )
+
+
+def store_result(
+    db: Session,
+    result: Any,
+    *,
+    raw_text: str,
+    ts: datetime | None = None,
+    system_key: str | None = None,
+    service: str,
+    host: str | None,
+    level: str,
+    source: str,
+    upload_id: int | None = None,
+    model_run_id: int | None = None,
+    systems: dict[str, int] | None = None,
+) -> tuple[Log, Prediction]:
+    systems = systems or system_lookup(db)
+    log = _build_log(
+        result,
+        raw_text=raw_text,
+        ts=ts,
+        system_key=system_key,
+        service=service,
+        host=host,
+        level=level,
+        source=source,
+        upload_id=upload_id,
+        systems=systems,
+    )
+    db.add(log)
+    db.flush()
+
+    prediction = _build_prediction(
+        result,
+        log.id,
+        model_run_id=model_run_id if model_run_id is not None else active_model_run_id(db),
+    )
+    db.add(prediction)
+    db.flush()
+
+    _emit_classified(log, prediction)
     return log, prediction
+
+
+def classify_lines_batch(
+    pipeline,
+    lines: list[str],
+    levels: list[str],
+) -> tuple[list[Any | None], int]:
+    """Classify each distinct (normalized template, level) once and map back.
+
+    A file of near-identical log lines becomes a handful of unique templates:
+    the embeddings are encoded in one batched call, only those templates run
+    through the pipeline, and the per-line results are the same because the
+    pipeline is deterministic for identical normalized text.
+    """
+    keys = [preprocess(line).normalized for line in lines]
+    first_index: dict[tuple[str, str], int] = {}
+    for index, (key, level) in enumerate(zip(keys, levels)):
+        first_index.setdefault((key, level), index)
+    templates = list(first_index.items())
+
+    vectors = None
+    if templates and hasattr(pipeline, "embedder"):
+        try:
+            vectors = pipeline.embedder.encode([key for (key, _level), _index in templates])
+        except Exception:  # noqa: BLE001 - fall back to per-line encoding
+            vectors = None
+
+    results: dict[tuple[str, str], Any | None] = {}
+    for position, ((key, level), index) in enumerate(templates):
+        kwargs: dict[str, Any] = {"level": level, "explain": False}
+        if vectors is not None:
+            kwargs["vector"] = vectors[position]
+        try:
+            results[(key, level)] = pipeline.classify(lines[index], **kwargs)
+        except Exception:  # noqa: BLE001 - one bad template must not lose the batch
+            results[(key, level)] = None
+    return [results[(key, level)] for key, level in zip(keys, levels)], len(templates)
+
+
+def store_results_bulk(
+    db: Session,
+    results: list[Any],
+    *,
+    raw_texts: list[str],
+    levels: list[str],
+    service: str,
+    host: str | None,
+    source: str,
+    timestamps: list[datetime | None] | None = None,
+    system_key: str | None = None,
+    upload_id: int | None = None,
+    systems: dict[str, int] | None = None,
+    model_run_id: int | None = None,
+) -> list[tuple[Log, Prediction]]:
+    """Persist a whole batch with two flushes instead of two per row.
+
+    The rows are identical to ``store_result``; only the flush granularity
+    changes, which is what makes a 500-line import one transaction.
+    """
+    if not results:
+        return []
+    systems = systems or system_lookup(db)
+    run_id = model_run_id if model_run_id is not None else active_model_run_id(db)
+    stamps = timestamps if timestamps is not None else [None] * len(results)
+    logs = [
+        _build_log(
+            result,
+            raw_text=raw_text,
+            ts=ts,
+            system_key=system_key,
+            service=service,
+            host=host,
+            level=level,
+            source=source,
+            upload_id=upload_id,
+            systems=systems,
+        )
+        for result, raw_text, level, ts in zip(results, raw_texts, levels, stamps)
+    ]
+    db.add_all(logs)
+    db.flush()
+
+    predictions = [
+        _build_prediction(result, log.id, model_run_id=run_id)
+        for result, log in zip(results, logs)
+    ]
+    db.add_all(predictions)
+    db.flush()
+
+    for log, prediction in zip(logs, predictions):
+        _emit_classified(log, prediction)
+    return list(zip(logs, predictions))
 
 
 def classify_and_store(

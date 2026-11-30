@@ -3,10 +3,17 @@
 The classification contract is unchanged: every extracted line goes through
 ``HybridPipeline.classify`` via ``app.services.ingest``, exactly like the upload
 route. This module only adds fetch/extract + provenance.
+
+Ingest is a sync endpoint on purpose: classification, persistence and
+correlation are blocking work, so FastAPI runs it in the threadpool instead of
+blocking the event loop. Lines are classified once per distinct normalized
+template and stored in one bulk transaction, then alert rules are evaluated
+once for the batch.
 """
 
 from __future__ import annotations
 
+import logging
 import time
 from collections import Counter
 from typing import Any
@@ -18,6 +25,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import client_ip, get_db, get_pipeline, require_role
 from app.db.models import User
+from app.ml.preprocess import preprocess
 from app.schemas.web import (
     WebImportIn,
     WebIngestIn,
@@ -25,13 +33,14 @@ from app.schemas.web import (
     WebItem,
     WebPreviewOut,
 )
-from app.services.alerts import evaluate_rules
+from app.services.alerts import evaluate_rules_batch
 from app.services.audit import record_audit
 from app.services.incidents import correlate_recent
-from app.services.ingest import classify_and_store, system_lookup
+from app.services.ingest import store_results_bulk, system_lookup
 from app.services.web_ingest import WebFetchError, fetch_and_extract
 
 router = APIRouter(prefix="/web", tags=["web"])
+log = logging.getLogger("smartlog.web")
 
 SOURCE = "web"
 SERVICE = "web-import"
@@ -46,8 +55,37 @@ def _infer_level(text: str) -> str:
     return infer_level(text, default="INFO")
 
 
-def _classify_all(pipeline, lines: list[str], levels: list[str]) -> list[Any]:
-    return [pipeline.classify(line, level=level, explain=False) for line, level in zip(lines, levels)]
+def _classify_batch(pipeline, lines: list[str], levels: list[str]) -> tuple[list[Any], int]:
+    """Classify each distinct (normalized template, level) once and map back.
+
+    A page of near-identical log lines becomes a handful of unique templates:
+    the embeddings are encoded in one batched call, only those templates run
+    through the pipeline, and the per-line results are the same because the
+    pipeline is deterministic for identical normalized text.
+    """
+    keys = [preprocess(line).normalized for line in lines]
+    first_index: dict[tuple[str, str], int] = {}
+    for index, (key, level) in enumerate(zip(keys, levels)):
+        first_index.setdefault((key, level), index)
+    templates = list(first_index.items())
+
+    vectors = None
+    if templates and hasattr(pipeline, "embedder"):
+        try:
+            vectors = pipeline.embedder.encode([key for (key, _level), _index in templates])
+        except Exception:  # noqa: BLE001 - fall back to per-line encoding
+            vectors = None
+
+    results: dict[tuple[str, str], Any] = {}
+    for position, ((key, level), index) in enumerate(templates):
+        kwargs: dict[str, Any] = {"level": level, "explain": False}
+        if vectors is not None:
+            kwargs["vector"] = vectors[position]
+        try:
+            results[(key, level)] = pipeline.classify(lines[index], **kwargs)
+        except Exception:  # noqa: BLE001 - one bad template must not lose the batch
+            results[(key, level)] = None
+    return [results[(key, level)] for key, level in zip(keys, levels)], len(templates)
 
 
 def _item(result: Any, raw_text: str, level: str, log_id: int | None) -> WebItem:
@@ -84,7 +122,7 @@ async def preview(
 
 
 @router.post("/ingest", response_model=WebIngestOut)
-async def ingest(
+def ingest(
     payload: WebIngestIn,
     request: Request,
     db: Session = Depends(get_db),
@@ -93,7 +131,7 @@ async def ingest(
 ) -> WebIngestOut:
     started = time.perf_counter()
     try:
-        page, lines = await run_in_threadpool(fetch_and_extract, payload.url)
+        page, lines = fetch_and_extract(payload.url)
     except WebFetchError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
@@ -106,37 +144,49 @@ async def ingest(
     incidents: list[dict[str, Any]] = []
     abstained = 0
     ok = failed = 0
+    timings: dict[str, float] = {}
+
+    stage = time.perf_counter()
+    classified, template_count = _classify_batch(pipeline, lines, levels)
+    timings["classify_ms"] = (time.perf_counter() - stage) * 1000
+    rows = [
+        (line, level, result)
+        for line, level, result in zip(lines, levels, classified)
+        if result is not None
+    ]
+    failed = len(lines) - len(rows)
 
     if payload.persist:
+        stage = time.perf_counter()
         systems = system_lookup(db)
         host = (urlparse(page.url).hostname or "")[:80] or None
-        for line, level in zip(lines, levels):
-            try:
-                result, log, prediction = classify_and_store(
-                    db,
-                    pipeline,
-                    text=line,
-                    level=level,
-                    system_key=None,
-                    service=SERVICE,
-                    host=host,
-                    source=SOURCE,
-                    explain=False,
-                    systems=systems,
-                )
-                evaluate_rules(db, log, prediction)
-                ok += 1
-            except Exception:  # noqa: BLE001 - one bad line must not lose the batch
-                failed += 1
-                continue
+        pairs = store_results_bulk(
+            db,
+            [result for _line, _level, result in rows],
+            raw_texts=[line for line, _level, _result in rows],
+            levels=[level for _line, level, _result in rows],
+            service=SERVICE,
+            host=host,
+            source=SOURCE,
+            systems=systems,
+        )
+        timings["persist_ms"] = (time.perf_counter() - stage) * 1000
+
+        for (line, level, result), (_log, _prediction) in zip(rows, pairs):
+            ok += 1
             categories[result.category] += 1
             severities[result.severity] += 1
             bands[result.band] += 1
             confidences.append(float(result.confidence))
             abstained += int(bool(result.abstained))
-            items.append(_item(result, line, level, log.id))
+            items.append(_item(result, line, level, _log.id))
 
+        stage = time.perf_counter()
+        evaluate_rules_batch(db, pairs)
         db.commit()
+        timings["rules_ms"] = (time.perf_counter() - stage) * 1000
+
+        stage = time.perf_counter()
         try:
             created = correlate_recent(db, pipeline, since_minutes=15, min_logs=4)
             db.commit()
@@ -153,6 +203,7 @@ async def ingest(
             ]
         except Exception:  # noqa: BLE001 - correlation must not fail the import
             db.rollback()
+        timings["correlate_ms"] = (time.perf_counter() - stage) * 1000
 
         record_audit(
             db,
@@ -172,8 +223,7 @@ async def ingest(
         )
         db.commit()
     else:
-        results = await run_in_threadpool(_classify_all, pipeline, lines, levels)
-        for line, level, result in zip(lines, levels, results):
+        for line, level, result in rows:
             ok += 1
             categories[result.category] += 1
             severities[result.severity] += 1
@@ -182,6 +232,21 @@ async def ingest(
             abstained += int(bool(result.abstained))
             items.append(_item(result, line, level, None))
 
+    timings["total_ms"] = (time.perf_counter() - started) * 1000
+    log.info(
+        "web.ingest lines=%d templates=%d persisted=%s ok=%d failed=%d "
+        "classify_ms=%.0f persist_ms=%.0f rules_ms=%.0f correlate_ms=%.0f total_ms=%.0f",
+        len(lines),
+        template_count,
+        payload.persist,
+        ok,
+        failed,
+        timings.get("classify_ms", 0.0),
+        timings.get("persist_ms", 0.0),
+        timings.get("rules_ms", 0.0),
+        timings.get("correlate_ms", 0.0),
+        timings.get("total_ms", 0.0),
+    )
     return WebIngestOut(
         url=page.url,
         requested_url=page.requested_url,

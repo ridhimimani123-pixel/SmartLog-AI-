@@ -1,0 +1,112 @@
+"""Parse the timestamp a log line carries (syslog, Apache, ISO 8601).
+
+Imported files are usually replayed long after the events they describe, so the
+ingestion time is the wrong clock for incident windows. ``parse_log_timestamp``
+returns a naive UTC datetime, or ``None`` when the line carries no usable stamp
+(the caller then falls back to ingestion time).
+
+Supported shapes:
+
+* ISO 8601 — ``2026-11-27T10:00:04Z``, ``2026-11-27 10:00:04,123``, offsets.
+* Apache — ``[Sun Dec 04 04:47:44 2005]``.
+* syslog — ``Jun 29 12:12:03`` (the year is inferred; see ``_infer_year``).
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Final
+
+__all__ = ["parse_log_timestamp"]
+
+_MONTHS: Final[dict[str, int]] = {
+    name: index
+    for index, name in enumerate(
+        ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+        start=1,
+    )
+}
+
+_ISO_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:[.,](\d{1,6}))?"
+    r"(Z|[+-]\d{2}:?\d{2})?"
+)
+_APACHE_RE: Final[re.Pattern[str]] = re.compile(
+    r"\[[A-Z][a-z]{2} ([A-Z][a-z]{2}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})\]"
+)
+_SYSLOG_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b([A-Z][a-z]{2}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2})\b"
+)
+
+
+def _naive_utc(year: int, month: int, day: int, hour: int, minute: int, second: int,
+               micro: int = 0) -> datetime | None:
+    try:
+        return datetime(year, month, day, hour, minute, second, micro)
+    except ValueError:
+        return None
+
+
+def _infer_year(month: int, day: int, hour: int, minute: int, second: int,
+                now: datetime) -> datetime | None:
+    """A syslog line has no year: use the current one unless that is in the future."""
+    candidate = _naive_utc(now.year, month, day, hour, minute, second)
+    if candidate is None:
+        return None
+    if candidate - now > timedelta(days=1):
+        candidate = _naive_utc(now.year - 1, month, day, hour, minute, second)
+    return candidate
+
+
+def parse_log_timestamp(text: str, *, now: datetime | None = None) -> datetime | None:
+    """Return the line's own UTC timestamp, or ``None`` if it has none."""
+    if not text:
+        return None
+    now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+
+    match = _ISO_RE.search(text)
+    if match:
+        year, month, day, hour, minute, second = (int(match.group(i)) for i in range(1, 7))
+        fraction = match.group(7)
+        micro = int(fraction.ljust(6, "0")) if fraction else 0
+        parsed = _naive_utc(year, month, day, hour, minute, second, micro)
+        if parsed is None:
+            return None
+        offset = match.group(8)
+        if offset and offset != "Z":
+            sign = 1 if offset[0] == "+" else -1
+            digits = offset[1:].replace(":", "")
+            delta = timedelta(hours=int(digits[:2]), minutes=int(digits[2:]))
+            parsed = parsed - sign * delta
+        return parsed
+
+    match = _APACHE_RE.search(text)
+    if match:
+        month = _MONTHS.get(match.group(1))
+        if month is None:
+            return None
+        return _naive_utc(
+            int(match.group(6)),
+            month,
+            int(match.group(2)),
+            int(match.group(3)),
+            int(match.group(4)),
+            int(match.group(5)),
+        )
+
+    match = _SYSLOG_RE.search(text)
+    if match:
+        month = _MONTHS.get(match.group(1))
+        if month is None:
+            return None
+        return _infer_year(
+            month,
+            int(match.group(2)),
+            int(match.group(3)),
+            int(match.group(4)),
+            int(match.group(5)),
+            now,
+        )
+
+    return None

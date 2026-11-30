@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
+import logging
 import re
+import time
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
@@ -13,17 +16,38 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.api.deps import client_ip, get_current_user, get_db, get_pipeline, require_role
+from app.api.deps import client_ip, get_current_user, get_db, require_role
 from app.db.models import Feedback, Log, Prediction, Upload, User, utcnow
+from app.ml.timestamps import parse_log_timestamp
 from app.realtime import emit
-from app.services.alerts import evaluate_rules
+from app.services.alerts import evaluate_rules_batch
 from app.services.audit import record_audit
 from app.services.incidents import correlate_recent
-from app.services.ingest import classify_and_store, system_lookup
+from app.services.ingest import classify_lines_batch, store_results_bulk, system_lookup
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
+log = logging.getLogger("smartlog.uploads")
 
-LEVEL_PATTERN = re.compile(r"\b(INFO|WARN|WARNING|ERROR|CRITICAL|FATAL)\b", re.IGNORECASE)
+DUPLICATE_WINDOW_MINUTES = 10
+#: syslog/notice/etc. words a line can start with, mapped onto the four levels.
+LEVEL_PATTERN = re.compile(
+    r"\b(NOTICE|INFO|WARN(?:ING)?|ERROR|ERR|CRITICAL|CRIT|FATAL|ALERT|EMERG(?:ENCY)?|"
+    r"SEVERE|DEBUG|TRACE)\b",
+    re.IGNORECASE,
+)
+LEVEL_ALIASES = {
+    "WARNING": "WARN",
+    "ERR": "ERROR",
+    "SEVERE": "ERROR",
+    "CRIT": "CRITICAL",
+    "FATAL": "CRITICAL",
+    "ALERT": "CRITICAL",
+    "EMERG": "CRITICAL",
+    "EMERGENCY": "CRITICAL",
+    "NOTICE": "INFO",
+    "DEBUG": "INFO",
+    "TRACE": "INFO",
+}
 ALLOWED_SUFFIXES = (".log", ".txt", ".csv")
 
 LEVEL_COLUMNS = {"level", "severity", "loglevel", "log_level"}
@@ -48,6 +72,8 @@ HEADER_NAMES = {
 def infer_level(text: str, default: str = "ERROR") -> str:
     """Return the first explicit level token, else ``default``.
 
+    Handles syslog and Apache flavours: ``NOTICE``/``DEBUG`` are INFO,
+    ``ERR``/``SEVERE`` are ERROR and ``FATAL``/``ALERT``/``EMERG`` are CRITICAL.
     Uploads keep the historical ``ERROR`` default; the Web Import route passes
     ``INFO`` because a fetched page is not an error report.
     """
@@ -55,7 +81,7 @@ def infer_level(text: str, default: str = "ERROR") -> str:
     if not match:
         return default
     level = match.group(1).upper()
-    return {"WARNING": "WARN", "FATAL": "CRITICAL"}.get(level, level)
+    return LEVEL_ALIASES.get(level, level)
 
 
 def parse_lines(filename: str, content: str) -> list[str]:
@@ -109,6 +135,7 @@ def parse_lines(filename: str, content: str) -> list[str]:
 def _upload_payload(upload: Upload) -> dict:
     return {
         "id": upload.id,
+        "batch_id": upload.id,
         "filename": upload.filename,
         "size_bytes": upload.size_bytes,
         "rows_total": upload.rows_total,
@@ -128,52 +155,71 @@ def _process(app, upload_id: int, lines: list[str]) -> None:
         upload = session.get(Upload, upload_id)
         if upload is None:
             return
+        meta = json.loads(upload.summary or "{}") if upload.summary else {}
         upload.status = "running"
         session.commit()
+        started = time.perf_counter()
         systems = system_lookup(session)
-        categories: Counter[str] = Counter()
-        severities: Counter[str] = Counter()
-        confidences: list[float] = []
-        ok = failed = 0
         total = len(lines)
-        for index, line in enumerate(lines, start=1):
-            try:
-                _result, log, prediction = classify_and_store(
-                    session,
-                    app.state.pipeline,
-                    text=line,
-                    level=infer_level(line),
-                    system_key=None,
-                    service="upload",
-                    host=None,
-                    source="upload",
-                    upload_id=upload.id,
-                    explain=False,
-                    systems=systems,
-                )
-                evaluate_rules(session, log, prediction)
-                categories[prediction.category] += 1
-                severities[prediction.severity] += 1
-                confidences.append(prediction.confidence)
-                ok += 1
-            except Exception:  # noqa: BLE001 - one bad line must not fail the batch
-                failed += 1
-            if total and (index % max(1, total // 10) == 0 or index == total):
-                emit(
-                    "upload.progress",
-                    {
-                        "upload_id": upload.id,
-                        "processed": index,
-                        "total": total,
-                        "percent": round(index / total * 100, 1),
-                    },
-                    room="authenticated",
-                )
+        timings: dict[str, float] = {}
+        emit(
+            "upload.progress",
+            {"upload_id": upload.id, "processed": 0, "total": total, "percent": 0.0},
+            room="authenticated",
+        )
+
+        levels = [infer_level(line) for line in lines]
+        timestamps = [parse_log_timestamp(line) for line in lines]
+        stage = time.perf_counter()
+        classified, _templates = classify_lines_batch(app.state.pipeline, lines, levels)
+        timings["classify_ms"] = (time.perf_counter() - stage) * 1000
+
+        rows = [
+            (line, level, timestamp, result)
+            for line, level, timestamp, result in zip(lines, levels, timestamps, classified)
+            if result is not None
+        ]
+        failed = total - len(rows)
+
+        stage = time.perf_counter()
+        pairs = store_results_bulk(
+            session,
+            [result for _line, _level, _ts, result in rows],
+            raw_texts=[line for line, _level, _ts, _result in rows],
+            levels=[level for _line, level, _ts, _result in rows],
+            timestamps=[timestamp for _line, _level, timestamp, _result in rows],
+            service="upload",
+            host=None,
+            source="upload",
+            upload_id=upload.id,
+            systems=systems,
+        )
+        timings["persist_ms"] = (time.perf_counter() - stage) * 1000
+        emit(
+            "upload.progress",
+            {
+                "upload_id": upload.id,
+                "processed": total,
+                "total": total,
+                "percent": 100.0,
+            },
+            room="authenticated",
+        )
+
+        stage = time.perf_counter()
+        evaluate_rules_batch(session, pairs)
+        timings["rules_ms"] = (time.perf_counter() - stage) * 1000
+
+        ok = len(pairs)
+        categories: Counter[str] = Counter(result.category for _l, _lv, _t, result in rows)
+        severities: Counter[str] = Counter(result.severity for _l, _lv, _t, result in rows)
+        confidences = [float(result.confidence) for _l, _lv, _t, result in rows]
         upload.rows_total = total
         upload.rows_ok = ok
         upload.rows_failed = failed
         upload.summary = json.dumps(
             {
+                **meta,
                 "categories": dict(categories),
                 "severities": dict(severities),
                 "avg_confidence": round(sum(confidences) / len(confidences), 2) if confidences else 0.0,
@@ -183,8 +229,25 @@ def _process(app, upload_id: int, lines: list[str]) -> None:
         upload.status = "done" if failed == 0 else "failed"
         upload.finished_at = utcnow()
         session.commit()
-        correlate_recent(session, app.state.pipeline, since_minutes=15, min_logs=4)
+
+        stage = time.perf_counter()
+        correlate_recent(session, app.state.pipeline, since_minutes=15, min_logs=4, batch_id=upload.id)
         session.commit()
+        timings["correlate_ms"] = (time.perf_counter() - stage) * 1000
+        timings["total_ms"] = (time.perf_counter() - started) * 1000
+        log.info(
+            "upload.processed id=%d lines=%d ok=%d failed=%d classify_ms=%.0f "
+            "persist_ms=%.0f rules_ms=%.0f correlate_ms=%.0f total_ms=%.0f",
+            upload.id,
+            total,
+            ok,
+            failed,
+            timings["classify_ms"],
+            timings["persist_ms"],
+            timings["rules_ms"],
+            timings.get("correlate_ms", 0.0),
+            timings["total_ms"],
+        )
     except Exception as exc:  # noqa: BLE001
         session.rollback()
         upload = session.get(Upload, upload_id)
@@ -195,6 +258,31 @@ def _process(app, upload_id: int, lines: list[str]) -> None:
             session.commit()
     finally:
         session.close()
+
+
+def upload_content_hash(filename: str, raw: bytes) -> str:
+    """Stable identity for double-ingest protection: filename + exact bytes."""
+    digest = hashlib.sha256()
+    digest.update(filename.encode("utf-8"))
+    digest.update(b"\x00")
+    digest.update(raw)
+    return digest.hexdigest()
+
+
+def recent_duplicate(db: Session, content_hash: str) -> Upload | None:
+    """The same upload finishing (or starting) within the duplicate window."""
+    since = utcnow() - timedelta(minutes=DUPLICATE_WINDOW_MINUTES)
+    rows = db.execute(
+        select(Upload).where(Upload.created_at >= since).order_by(Upload.id.desc())
+    ).scalars()
+    for row in rows:
+        try:
+            meta = json.loads(row.summary or "{}")
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if meta.get("content_hash") == content_hash and meta.get("source", "upload") == "upload":
+            return row
+    return None
 
 
 @router.post("", status_code=201)
@@ -216,12 +304,18 @@ async def create_upload(
     if not lines:
         raise HTTPException(status_code=400, detail="file contains no log lines")
 
+    content_hash = upload_content_hash(filename, raw)
+    duplicate = recent_duplicate(db, content_hash)
+    if duplicate is not None:
+        return _upload_payload(duplicate)
+
     upload = Upload(
         user_id=user.id,
         filename=filename[:255],
         size_bytes=len(raw),
         rows_total=len(lines),
         status="queued",
+        summary=json.dumps({"content_hash": content_hash, "source": "upload"}),
     )
     db.add(upload)
     db.flush()

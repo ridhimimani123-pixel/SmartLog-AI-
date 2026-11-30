@@ -122,8 +122,37 @@ def _create_alert(
     return alert
 
 
-def evaluate_rules(db: Session, log: Log, prediction: Prediction) -> list[Alert]:
-    """Evaluate every enabled non-spike rule after a log is ingested."""
+def _latest_matching_pair(
+    pairs: list[tuple[Log, Prediction]],
+    condition: dict[str, Any],
+    fallback: tuple[Log, Prediction],
+) -> tuple[Log, Prediction]:
+    """Pick the newest batch row a rule's condition applies to."""
+    severity_min = condition.get("severity_min")
+    for log, prediction in reversed(pairs):
+        if condition.get("category") and prediction.category != condition["category"]:
+            continue
+        if severity_min in SEVERITY_RANK and SEVERITY_RANK.get(prediction.severity, 0) < SEVERITY_RANK[severity_min]:
+            continue
+        return log, prediction
+    return fallback
+
+
+def evaluate_rules_batch(
+    db: Session,
+    pairs: list[tuple[Log, Prediction]],
+    *,
+    fallback: tuple[Log, Prediction] | None = None,
+) -> list[Alert]:
+    """Evaluate every enabled non-spike rule once for a batch of stored rows.
+
+    The rule condition is a count over the database, so one pass after the
+    batch is equivalent to a pass per row and avoids re-running the same COUNT
+    query for every imported line.
+    """
+    if not pairs:
+        return []
+    fallback = fallback or pairs[-1]
     now = utcnow()
     fired: list[Alert] = []
     rules = db.execute(select(AlertRule).where(AlertRule.enabled.is_(True))).scalars().all()
@@ -141,6 +170,7 @@ def evaluate_rules(db: Session, log: Log, prediction: Prediction) -> list[Alert]
             continue
         if rule.last_fired_at is not None and now - rule.last_fired_at < timedelta(seconds=window):
             continue
+        log, prediction = _latest_matching_pair(pairs, condition, fallback)
         severity_floor = _severity_after_floor(condition)
         severity = prediction.severity
         if severity_floor and SEVERITY_RANK.get(severity_floor, 0) > SEVERITY_RANK.get(severity, 0):
@@ -166,6 +196,11 @@ def evaluate_rules(db: Session, log: Log, prediction: Prediction) -> list[Alert]
         )
     db.flush()
     return fired
+
+
+def evaluate_rules(db: Session, log: Log, prediction: Prediction) -> list[Alert]:
+    """Evaluate every enabled non-spike rule after a log is ingested."""
+    return evaluate_rules_batch(db, [(log, prediction)])
 
 
 def check_volume_spike(db: Session) -> Alert | None:
