@@ -224,6 +224,13 @@ export interface ChatAnswer {
   latency_ms: number
 }
 
+/** GET /api/v1/chat/config */
+export interface ChatConfig {
+  configured: boolean
+  provider: string | null
+  message: string | null
+}
+
 /* -------------------------------------------------------------------- admin */
 
 export interface AdminSetting {
@@ -335,7 +342,7 @@ export interface IncidentDetail extends Incident {
   logs: IncidentLogEntry[]
   comments: IncidentComment[]
   affected_services: string[]
-  /** Provider recorded for the stored summary (e.g. "mock"). */
+  /** Provider recorded for the stored summary (e.g. "template" or "openai_compatible"). */
   summary_provider?: string | null
 }
 

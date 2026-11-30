@@ -1,7 +1,7 @@
 """Structured JSON logging.
 
-One line per event, with the request id attached by middleware. Keeps the demo
-logs greppable without pulling in a logging framework.
+One line per event, with the request id attached by middleware. Keeps the logs
+greppable without pulling in a logging framework.
 """
 
 from __future__ import annotations

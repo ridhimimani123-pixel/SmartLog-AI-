@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import random
 import time
 import uuid
 from collections import deque
@@ -27,7 +26,7 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.logging import setup_logging
 from app.db import models as db_models  # noqa: F401 - registers every table
-from app.db.base import Base, create_engine_for, session_factory
+from app.db.base import Base, apply_schema_updates, create_engine_for, session_factory
 from app.db.seed import seed_database
 from app.realtime import bind_loop
 from app.realtime import configure as configure_realtime
@@ -47,6 +46,7 @@ def create_app(settings: Settings | None = None, pipeline=None) -> socketio.ASGI
     async def lifespan(app: FastAPI):
         engine = create_engine_for(settings.database_url)
         Base.metadata.create_all(engine)
+        apply_schema_updates(engine)
         app.state.engine = engine
         app.state.sessionmaker = session_factory(engine)
 
@@ -64,7 +64,6 @@ def create_app(settings: Settings | None = None, pipeline=None) -> socketio.ASGI
 
             app.state.pipeline = await run_in_threadpool(build_pipeline)
 
-        app.state.simulator_rng = random.Random(7)
         app.state.rate_buckets = {}
         bind_loop(asyncio.get_running_loop())
         log.info(

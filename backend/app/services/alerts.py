@@ -1,7 +1,8 @@
-"""Alert rules, simulated notifications and the log-volume spike detector.
+"""Alert rules and the log-volume spike detector.
 
-Every count is a SQL count over stored logs/predictions. Notifications are
-recorded, never actually sent.
+Every count is a SQL count over stored logs/predictions. A fired alert records
+the rule, its channels and an honest delivery status; no notification row is
+written and no recipient is invented when no delivery channel is configured.
 """
 
 from __future__ import annotations
@@ -15,14 +16,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.constants import SEVERITIES, SEVERITY_RANK
-from app.db.models import Alert, AlertRule, Log, Notification, Prediction, System, utcnow
+from app.db.models import Alert, AlertRule, Log, Prediction, System, utcnow
 from app.realtime import emit
 
-CHANNEL_RECIPIENTS = {
-    "email": "sre-oncall@smartlog.ai",
-    "slack": "#sre-alerts",
-    "pagerduty": "on-call-sre",
-}
+NOT_DELIVERED = "not delivered (no channel configured)"
 
 
 def _severity_after_floor(condition: dict[str, Any]) -> str | None:
@@ -48,30 +45,6 @@ def _matching_count(db: Session, condition: dict[str, Any], since) -> int:
     return int(db.execute(query).scalar_one())
 
 
-def _notify(db: Session, alert: Alert, channels: list[str], payload: dict[str, Any]) -> None:
-    for channel in channels:
-        notification = Notification(
-            alert_id=alert.id,
-            channel=channel,
-            recipient=CHANNEL_RECIPIENTS.get(channel, "unknown"),
-            status="simulated",
-            payload=json.dumps(payload),
-        )
-        db.add(notification)
-        db.flush()
-        emit(
-            "notification.sent",
-            {
-                "notification_id": notification.id,
-                "alert_id": alert.id,
-                "channel": channel,
-                "recipient": notification.recipient,
-                "status": "simulated",
-            },
-            room="authenticated",
-        )
-
-
 def _create_alert(
     db: Session,
     rule: AlertRule,
@@ -82,6 +55,15 @@ def _create_alert(
     meta: dict[str, Any],
     incident_id: int | None = None,
 ) -> Alert:
+    channels = json.loads(rule.channels or "[]")
+    # No delivery transport (email/webhook) is configured, so record that plainly
+    # instead of writing a notification row addressed to an invented recipient.
+    alert_meta = {
+        **meta,
+        "rule": rule.name,
+        "channels": channels,
+        "delivery": NOT_DELIVERED,
+    }
     alert = Alert(
         rule_id=rule.id,
         incident_id=incident_id,
@@ -89,24 +71,11 @@ def _create_alert(
         severity=severity,
         matched_count=matched_count,
         status="open",
-        meta=json.dumps(meta),
+        meta=json.dumps(alert_meta),
     )
     db.add(alert)
     db.flush()
     rule.last_fired_at = utcnow()
-    channels = json.loads(rule.channels or "[]")
-    _notify(
-        db,
-        alert,
-        channels,
-        {
-            "rule": rule.name,
-            "message": message,
-            "severity": severity,
-            "matched_count": matched_count,
-            "meta": meta,
-        },
-    )
     emit(
         "alert.fired",
         {

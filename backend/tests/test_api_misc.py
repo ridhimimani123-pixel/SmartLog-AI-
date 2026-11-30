@@ -30,7 +30,54 @@ def test_analytics_endpoints_are_database_backed(client, auth_headers) -> None:
     assert latency.json()["samples"] == 2
 
 
-def test_chat_is_grounded_and_persisted(client, auth_headers) -> None:
+NOT_CONFIGURED = "LLM not configured. Set LLM_PROVIDER and an API key to enable it."
+
+
+class _StubProvider:
+    """Test double for a configured provider; no network call is made."""
+
+    name = "stub"
+
+    def chat_answer(self, question, incidents, total_available=None):
+        from app.services.llm import LLMAnswer
+
+        codes = [incident["code"] for incident in incidents]
+        text = f"{len(incidents)} incident(s) visible"
+        if codes:
+            text += f": {', '.join(codes)}"
+        return LLMAnswer(text=text, provider=self.name, model="stub")
+
+
+class _FailingProvider:
+    name = "openai_compatible"
+
+    def chat_answer(self, question, incidents, total_available=None):
+        raise RuntimeError("upstream unavailable")
+
+
+def test_chat_reports_missing_llm_configuration(client, auth_headers) -> None:
+    config = client.get("/api/v1/chat/config", headers=auth_headers["analyst"])
+    assert config.status_code == 200, config.text
+    assert config.json() == {"configured": False, "provider": None, "message": NOT_CONFIGURED}
+
+    response = client.post(
+        "/api/v1/chat",
+        json={"message": "What incidents are open right now?"},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"] == NOT_CONFIGURED
+
+    # A question that cannot be answered must not create a half-empty session.
+    sessions = client.get("/api/v1/chat/sessions", headers=auth_headers["analyst"])
+    assert sessions.status_code == 200
+    assert sessions.json()["items"] == []
+
+
+def test_chat_is_grounded_and_persisted(client, auth_headers, monkeypatch) -> None:
+    from app.api.v1.endpoints import chat as chat_endpoints
+
+    monkeypatch.setattr(chat_endpoints, "get_provider", lambda settings: _StubProvider())
     first = client.post(
         "/api/v1/chat",
         json={"message": "What incidents are open right now?"},
@@ -39,7 +86,7 @@ def test_chat_is_grounded_and_persisted(client, auth_headers) -> None:
     assert first.status_code == 200, first.text
     body = first.json()
     assert body["answer"]
-    assert body["provider"] == "mock"
+    assert body["provider"] == "stub"
     assert body["session_id"]
 
     follow_up = client.post(
@@ -54,6 +101,23 @@ def test_chat_is_grounded_and_persisted(client, auth_headers) -> None:
     )
     assert session.status_code == 200
     assert len(session.json()["messages"]) == 4
+
+
+def test_chat_provider_failure_returns_an_error(client, auth_headers, monkeypatch) -> None:
+    from app.api.v1.endpoints import chat as chat_endpoints
+
+    monkeypatch.setattr(chat_endpoints, "get_provider", lambda settings: _FailingProvider())
+    response = client.post(
+        "/api/v1/chat",
+        json={"message": "What incidents are open right now?"},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 502, response.text
+    assert "LLM provider failed" in response.json()["detail"]
+
+    sessions = client.get("/api/v1/chat/sessions", headers=auth_headers["analyst"])
+    assert sessions.status_code == 200
+    assert sessions.json()["items"] == []
 
 
 def test_admin_settings_and_audit(client, auth_headers) -> None:

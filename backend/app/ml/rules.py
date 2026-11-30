@@ -265,7 +265,7 @@ RULES: Final[tuple[Rule, ...]] = (
         r"currency not supported by processor)",
         "Medium",
         "medium",
-        "Billing calculation rejected",
+        "Invoice calculation rejected",
     ),
     # --------------------------------------------------------------- login
     _rule(

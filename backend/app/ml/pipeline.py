@@ -1,4 +1,4 @@
-"""The one classification implementation used by the API, simulator and uploads.
+"""The one classification implementation used by the API, web import and uploads.
 
 Stage order (cumulative, not vetoes):
 
@@ -6,7 +6,7 @@ Stage order (cumulative, not vetoes):
 1. regex rules (high-precision pack)
 2. SBERT + calibrated logistic regression (top-3, margin, entropy)
 3. DBSCAN cluster assignment (context for abstained logs)
-4. LLM fallback for Low/abstained logs (mock by default)
+4. LLM fallback for Low/abstained logs (disabled until a provider is configured)
 
 The decision table is the one frozen in ``docs/01-ARCHITECTURE.md``. Every stage
 records a trace so the Playground can show the real reasoning per log.
@@ -82,7 +82,7 @@ class NullLLMProvider:
     for an unfamiliar log is ``unknown_anomaly``, not a guess.
     """
 
-    name = "mock"
+    name = "none"
 
     def suggest(self, text: str, candidates: Sequence[str]) -> LLMSuggestion | None:
         return None

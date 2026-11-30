@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 
-def test_rule_fires_and_notifies(client, auth_headers) -> None:
+def test_rule_fires_and_records_delivery(client, auth_headers) -> None:
     rule = {
         "name": "Three critical payment failures",
         "description": "Payment gateway failures in a short window",
@@ -35,6 +35,10 @@ def test_rule_fires_and_notifies(client, auth_headers) -> None:
     assert matching, items
     assert matching[0]["matched_count"] >= 3
     assert matching[0]["status"] == "open"
+    # The alert stores the rule and is honest that nothing was delivered.
+    assert matching[0]["meta"]["rule"] == rule["name"]
+    assert matching[0]["meta"]["channels"] == rule["channels"]
+    assert matching[0]["meta"]["delivery"] == "not delivered (no channel configured)"
 
     ack = client.post(
         f"/api/v1/alerts/{matching[0]['id']}/ack", headers=auth_headers["analyst"]
@@ -42,12 +46,13 @@ def test_rule_fires_and_notifies(client, auth_headers) -> None:
     assert ack.status_code == 200
     assert ack.json()["status"] == "acked"
 
+    # No delivery channel is configured, so no notification rows are recorded
+    # and certainly none addressed to an invented recipient.
     notifications = client.get("/api/v1/notifications", headers=auth_headers["viewer"])
     assert notifications.status_code == 200
     payload = notifications.json()
-    assert payload["total"] >= 2
-    channels = {item["channel"] for item in payload["items"]}
-    assert {"email", "slack"} <= channels
+    assert payload["total"] == 0
+    assert payload["items"] == []
 
 
 def test_rule_validation(client, auth_headers) -> None:

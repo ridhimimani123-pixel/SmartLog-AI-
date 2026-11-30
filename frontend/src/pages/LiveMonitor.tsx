@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import toast from 'react-hot-toast'
-import { Activity, Pause, Play, Radio, RefreshCw, Square, Zap } from 'lucide-react'
+import { Pause, Play, Radio, RefreshCw, Zap } from 'lucide-react'
 import { api } from '../lib/api'
 import { formatDateTime, parseApiDate } from '../lib/format'
 import { useSocketEvent, useSocketStatus } from '../hooks/useSocket'
@@ -9,7 +7,6 @@ import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card, CardBody, CardHeader } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
-import { Skeleton } from '../components/ui/Skeleton'
 
 interface IncidentEvent {
   incident_id: number
@@ -21,16 +18,6 @@ interface IncidentEvent {
   services: string[]
   receivedAt: number
   isNew?: boolean
-}
-
-interface SimulatorStatus {
-  running: boolean
-  emitted: number
-  interval_seconds: number
-  scenario: string
-  started_at: string | null
-  last_error: string | null
-  ticks: number
 }
 
 interface IncidentListItem {
@@ -56,6 +43,8 @@ const SEVERITY_TONE: Record<string, 'danger' | 'warning' | 'brand' | 'neutral'> 
   Low: 'neutral',
 }
 
+const POLL_INTERVAL_MS = 10_000
+
 function toEvent(item: IncidentListItem): IncidentEvent {
   let services: string[] = []
   if (Array.isArray(item.services)) services = item.services
@@ -79,7 +68,6 @@ function toEvent(item: IncidentListItem): IncidentEvent {
 }
 
 export default function LiveMonitor() {
-  const queryClient = useQueryClient()
   const status = useSocketStatus()
   const [paused, setPaused] = useState(false)
   const [buffered, setBuffered] = useState<IncidentEvent[]>([])
@@ -88,68 +76,38 @@ export default function LiveMonitor() {
   const pausedRef = useRef(paused)
   pausedRef.current = paused
 
-  const simulator = useQuery<SimulatorStatus>({
-    queryKey: ['simulator', 'status'],
-    queryFn: async () => {
-      const { data } = await api.get('/simulator/status')
-      return data as SimulatorStatus
-    },
-    refetchInterval: 3000,
-    refetchIntervalInBackground: true,
-    staleTime: 1000,
-  })
-
-  const startMutation = useMutation({
-    mutationFn: async () => {
-      const { data } = await api.post('/simulator/start', { interval: 1.0 })
-      return data
-    },
-    onSuccess: () => {
-      toast.success('Simulator started', { icon: '▶' })
-      queryClient.invalidateQueries({ queryKey: ['simulator', 'status'] })
-    },
-    onError: (error) => toast.error((error as Error).message || 'Could not start simulator'),
-  })
-
-  const stopMutation = useMutation({
-    mutationFn: async () => {
-      const { data } = await api.post('/simulator/stop')
-      return data
-    },
-    onSuccess: () => {
-      toast.success('Simulator stopped', { icon: '■' })
-      queryClient.invalidateQueries({ queryKey: ['simulator', 'status'] })
-    },
-    onError: (error) => toast.error((error as Error).message || 'Could not stop simulator'),
-  })
-
-  const burstMutation = useMutation({
-    mutationFn: async () => {
-      const { data } = await api.post('/simulator/burst', { scenario: 'db_outage', count: 12 })
-      return data
-    },
-    onSuccess: () => {
-      toast.success('Burst injected', { icon: '⚡' })
-      queryClient.invalidateQueries({ queryKey: ['simulator', 'status'] })
-    },
-    onError: (error) => toast.error((error as Error).message || 'Burst failed'),
-  })
+  const loadRecent = useCallback(async () => {
+    try {
+      const { data } = await api.get<IncidentListResponse>('/incidents', {
+        params: { page: 1, size: 25 },
+      })
+      const items = (data.items ?? []).map(toEvent)
+      setFeed((previous) => {
+        const seen = new Set(previous.map((item) => item.incident_id))
+        const fresh = items.filter((item) => !seen.has(item.incident_id))
+        return [...fresh, ...previous]
+          .sort((a, b) => b.receivedAt - a.receivedAt)
+          .slice(0, 200)
+      })
+    } catch {
+      /* a failed poll keeps the last known feed */
+    }
+  }, [])
 
   // Seed the feed with the most recent incidents once.
   const seededRef = useRef(false)
   useEffect(() => {
     if (seededRef.current) return
     seededRef.current = true
-    api
-      .get<IncidentListResponse>('/incidents', { params: { page: 1, size: 25 } })
-      .then(({ data }) => {
-        const items = (data.items ?? []).map(toEvent)
-        setFeed(items.sort((a, b) => b.receivedAt - a.receivedAt))
-      })
-      .catch(() => {
-        /* ignore seed errors */
-      })
-  }, [])
+    void loadRecent()
+  }, [loadRecent])
+
+  // Fall back to polling while the Socket.IO connection is not live.
+  useEffect(() => {
+    if (status === 'connected') return
+    const timer = window.setInterval(() => void loadRecent(), POLL_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [status, loadRecent])
 
   const handleIncident = useCallback((payload: IncidentEvent) => {
     const event: IncidentEvent = { ...payload, receivedAt: Date.now(), isNew: true }
@@ -192,8 +150,6 @@ export default function LiveMonitor() {
           ? 'danger'
           : 'neutral'
 
-  const sim = simulator.data
-
   return (
     <div className="animate-fade-up space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -201,7 +157,7 @@ export default function LiveMonitor() {
           <p className="text-[11px] font-semibold tracking-[0.18em] text-brand uppercase">Realtime</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-fg sm:text-3xl">Live Monitor</h1>
           <p className="mt-2 text-sm text-muted">
-            Incidents stream in over Socket.IO as the simulator correlates bursts. Connection:{' '}
+            Incidents stream in over Socket.IO as logs are ingested and correlated. Connection:{' '}
             <span className="font-semibold text-fg">{status}</span>.
           </p>
         </div>
@@ -250,8 +206,8 @@ export default function LiveMonitor() {
             {feed.length === 0 ? (
               <EmptyState
                 icon={<Radio className="size-5" />}
-                title="Waiting for incidents"
-                description="Start the simulator or inject a burst. New incidents appear here in real time."
+                title="No logs yet"
+                description="Send logs via Batch Upload, Web Import, POST /api/v1/ingest or tools/tail_logs.py."
               />
             ) : (
               <ul className="space-y-2.5">
@@ -291,81 +247,9 @@ export default function LiveMonitor() {
           </CardBody>
         </Card>
 
-        {/* Simulator control */}
         <div className="space-y-4">
           <Card>
-            <CardHeader title="Simulator" subtitle="Drives log ingestion and incident correlation" />
-            <CardBody className="space-y-4">
-              {simulator.isLoading ? (
-                <Skeleton className="h-24" />
-              ) : simulator.isError ? (
-                <EmptyState icon={<Activity className="size-5" />} title="Could not reach simulator" />
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-line bg-panel-2/40 p-3">
-                      <p className="text-[10px] tracking-wide text-muted uppercase">Status</p>
-                      <p className="mt-0.5 text-sm font-bold text-fg">
-                        {sim?.running ? 'Running' : 'Stopped'}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-line bg-panel-2/40 p-3">
-                      <p className="text-[10px] tracking-wide text-muted uppercase">Emitted</p>
-                      <p className="mt-0.5 text-sm font-bold text-fg">{sim?.emitted ?? 0}</p>
-                    </div>
-                    <div className="rounded-xl border border-line bg-panel-2/40 p-3">
-                      <p className="text-[10px] tracking-wide text-muted uppercase">Ticks</p>
-                      <p className="mt-0.5 text-sm font-bold text-fg">{sim?.ticks ?? 0}</p>
-                    </div>
-                    <div className="rounded-xl border border-line bg-panel-2/40 p-3">
-                      <p className="text-[10px] tracking-wide text-muted uppercase">Scenario</p>
-                      <p className="mt-0.5 truncate text-sm font-bold text-fg">{sim?.scenario ?? '—'}</p>
-                    </div>
-                  </div>
-
-                  {sim?.last_error && (
-                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                      {sim.last_error}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      fullWidth
-                      leftIcon={<Play className="size-4" />}
-                      loading={startMutation.isPending}
-                      disabled={!!sim?.running}
-                      onClick={() => startMutation.mutate()}
-                    >
-                      Start
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      fullWidth
-                      leftIcon={<Square className="size-4" />}
-                      loading={stopMutation.isPending}
-                      disabled={!sim?.running}
-                      onClick={() => stopMutation.mutate()}
-                    >
-                      Stop
-                    </Button>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    fullWidth
-                    leftIcon={<Zap className="size-4" />}
-                    loading={burstMutation.isPending}
-                    onClick={() => burstMutation.mutate()}
-                  >
-                    Inject burst now
-                  </Button>
-                </>
-              )}
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader title="Connection" subtitle="Socket.IO handshake" />
+            <CardHeader title="Connection" subtitle="Socket.IO handshake · polling fallback" />
             <CardBody className="space-y-3">
               <div className="flex items-center justify-between rounded-xl border border-line bg-panel-2/40 px-3.5 py-3">
                 <div className="flex items-center gap-2.5">
@@ -388,7 +272,7 @@ export default function LiveMonitor() {
               <p className="text-[11px] leading-relaxed text-muted">
                 Auto-reconnect is enabled. The JWT is sent in the handshake{' '}
                 <code className="rounded bg-panel px-1 py-0.5 font-mono text-[10px] text-brand">auth.token</code> field and
-                refreshed on reconnect.
+                refreshed on reconnect. While the socket is offline, incidents are polled every 10 seconds.
               </p>
             </CardBody>
           </Card>

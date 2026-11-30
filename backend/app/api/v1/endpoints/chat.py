@@ -11,11 +11,24 @@ from app.api.deps import get_current_user, get_db, get_settings
 from app.core.config import Settings
 from app.db.models import ChatMessage, ChatSession, Incident, User
 from app.schemas import ChatIn
-from app.services.llm import get_provider, log_llm_call
+from app.services.llm import NOT_CONFIGURED_MESSAGE, get_provider, log_llm_call
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 MAX_INCIDENT_CONTEXT = 20
+
+
+@router.get("/config")
+def chat_config(
+    settings: Settings = Depends(get_settings),
+    _: User = Depends(get_current_user),
+) -> dict:
+    provider = get_provider(settings)
+    return {
+        "configured": provider is not None,
+        "provider": provider.name if provider is not None else None,
+        "message": None if provider is not None else NOT_CONFIGURED_MESSAGE,
+    }
 
 
 def _incident_context(db: Session, question: str) -> list[dict]:
@@ -57,6 +70,10 @@ def chat(
     settings: Settings = Depends(get_settings),
     user: User = Depends(get_current_user),
 ) -> dict:
+    provider = get_provider(settings)
+    if provider is None:
+        raise HTTPException(status_code=503, detail=NOT_CONFIGURED_MESSAGE)
+
     if payload.session_id is not None:
         session = db.get(ChatSession, payload.session_id)
         if session is None or session.user_id != user.id:
@@ -69,7 +86,6 @@ def chat(
     db.add(ChatMessage(session_id=session.id, role="user", content=payload.message, citations="[]"))
     db.flush()
 
-    provider = get_provider(settings)
     started = time.perf_counter()
     total_available = None
     if "open" in payload.message.lower():
@@ -78,9 +94,13 @@ def chat(
                 select(func.count(Incident.id)).where(Incident.status == "open")
             ).scalar_one()
         )
-    answer = provider.chat_answer(
-        payload.message, _incident_context(db, payload.message), total_available=total_available
-    )
+    try:
+        answer = provider.chat_answer(
+            payload.message, _incident_context(db, payload.message), total_available=total_available
+        )
+    except Exception as exc:  # noqa: BLE001 - report provider failures as errors, never canned text
+        db.rollback()
+        raise HTTPException(status_code=502, detail=f"LLM provider failed: {exc}") from exc
     answer.latency_ms = (time.perf_counter() - started) * 1000
 
     message = ChatMessage(
@@ -101,9 +121,7 @@ def chat(
         "answer": answer.text,
         "citations": answer.citations,
         "provider": answer.provider,
-        "label": "Mock provider (deterministic, no external calls)"
-        if answer.provider == "mock"
-        else answer.provider,
+        "label": answer.provider,
         "latency_ms": round(answer.latency_ms, 3),
     }
 

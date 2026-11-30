@@ -12,9 +12,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.constants import SEVERITY_RANK, SEVERITIES, UNKNOWN_CATEGORY, category_label
-from app.db.models import Incident, IncidentLog, Log, Prediction, utcnow
+from app.db.models import Incident, IncidentLog, LLMCall, Log, Prediction, utcnow
 from app.realtime import emit
-from app.services.llm import get_provider, log_llm_call
+from app.services.llm import get_provider, log_llm_call, template_summary
 
 SIMILARITY_FLOOR = 0.55
 #: Two incidents of the same category/service that are this close in time are the
@@ -90,27 +90,53 @@ def create_incident(
     for log in logs:
         db.add(IncidentLog(incident_id=incident.id, log_id=log.id))
 
-    llm = provider or get_provider(_settings_from_db(db))
-    answer = llm.summarize_incident(
-        {
-            "code": incident.code,
-            "category": category,
-            "severity": incident.severity,
-            "services": services,
-            "log_count": len(logs),
-            "window_minutes": max(1, int((ended - started).total_seconds() // 60)),
-        },
-        [log.raw_text for log in logs[:3]],
-    )
-    incident.root_cause = answer.root_cause or answer.text
-    incident.remediation = json.dumps([{"text": item, "done": False} for item in answer.remediation])
-    log_llm_call(
-        db,
-        task="summarize_incident",
-        answer=answer,
-        prompt_preview=f"{category} / {', '.join(services)} / {len(logs)} logs",
-        incident_id=incident.id,
-    )
+    settings = _settings_from_db(db)
+    llm = provider or get_provider(settings)
+    facts = {
+        "code": incident.code,
+        "category": category,
+        "severity": incident.severity,
+        "services": services,
+        "log_count": len(logs),
+        "window_minutes": max(1, int((ended - started).total_seconds() // 60)),
+    }
+    sample_logs = [log.raw_text for log in logs[:3]]
+    prompt_preview = f"{category} / {', '.join(services)} / {len(logs)} logs"
+    answer = None
+    if llm is None:
+        answer = template_summary(facts, sample_logs)
+    else:
+        try:
+            answer = llm.summarize_incident(facts, sample_logs)
+        except Exception as exc:  # noqa: BLE001 - never fabricate a summary on failure
+            db.add(
+                LLMCall(
+                    task="summarize_incident",
+                    provider=llm.name,
+                    model=getattr(llm, "model", "") or settings.llm_model,
+                    prompt_preview=prompt_preview[:500],
+                    ok=False,
+                    incident_id=incident.id,
+                )
+            )
+            emit(
+                "llm.failed",
+                {"incident_id": incident.id, "task": "summarize_incident", "error": str(exc)},
+                room="authenticated",
+            )
+    if answer is not None:
+        incident.root_cause = answer.root_cause or answer.text
+        if answer.remediation:
+            incident.remediation = json.dumps(
+                [{"text": item, "done": False} for item in answer.remediation]
+            )
+        log_llm_call(
+            db,
+            task="summarize_incident",
+            answer=answer,
+            prompt_preview=prompt_preview,
+            incident_id=incident.id,
+        )
     db.flush()
     emit(
         "incident.created",
@@ -245,7 +271,7 @@ def correlate_recent(
 
     ``batch_id`` correlates exactly the logs an ingest request wrote, so a file
     whose lines are months old is still bundled as one story regardless of
-    arrival time. Without it the simulator path keeps its rolling look-back.
+    arrival time. Without it the rolling look-back groups by stored timestamp.
     """
     if batch_id is not None:
         scope = Log.ingest_batch_id == batch_id
@@ -278,7 +304,7 @@ def correlate_recent(
             continue
         candidates.append((category, service, members))
 
-    # Similarity verification only matters for the rolling simulator path. A file
+    # Similarity verification only matters for the rolling look-back path. A file
     # import is already grouped by its own category labels, and re-encoding its
     # samples is the single most expensive step of the request.
     if batch_id is None:

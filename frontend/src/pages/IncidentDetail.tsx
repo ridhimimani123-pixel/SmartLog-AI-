@@ -129,9 +129,7 @@ export default function IncidentDetailPage() {
   }
 
   const band = confidenceBand(data.avg_confidence)
-  const isOfflineSummary =
-    !!data.summary_provider &&
-    (data.summary_provider === 'mock' || data.summary_provider.endsWith('->mock'))
+  const isTemplateSummary = data.summary_provider === 'template'
   const windowMinutes = Math.max(
     1,
     Math.round((parseApiDate(data.window_end).getTime() - parseApiDate(data.window_start).getTime()) / 60000),
@@ -309,7 +307,7 @@ export default function IncidentDetailPage() {
             <CardHeader
               title={
                 <span className="inline-flex items-center gap-2">
-                  <Sparkles className="size-4 text-violet" /> AI root cause &amp; fix
+                  <Sparkles className="size-4 text-violet" /> Root cause &amp; fix
                 </span>
               }
               subtitle="Stored on the incident by the summarisation stage"
@@ -318,10 +316,9 @@ export default function IncidentDetailPage() {
               {data.root_cause ? (
                 <>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone="violet">LLM narrative</Badge>
-                    {isOfflineSummary && (
-                      <Badge tone="neutral">Generated offline (mock provider)</Badge>
-                    )}
+                    <Badge tone="violet">
+                      {isTemplateSummary ? 'Template summary (LLM not configured)' : 'LLM narrative'}
+                    </Badge>
                     <span className="text-[10px] text-muted">read-only checklist</span>
                     {data.summary_provider && (
                       <span className="text-[10px] text-muted">provider: {data.summary_provider}</span>

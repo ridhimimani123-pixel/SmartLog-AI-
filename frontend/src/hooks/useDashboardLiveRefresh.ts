@@ -11,7 +11,7 @@ import { useSocketEvent } from './useSocket'
 const LIVE_EVENTS = ['log.classified', 'incident.created', 'incident.updated'] as const
 
 /**
- * A busy simulator emits one `log.classified` per stored line, so coalesce
+ * A busy ingest emits one `log.classified` per stored line, so coalesce
  * bursts into a single round of dashboard refetches.
  */
 const COALESCE_MS = 3000

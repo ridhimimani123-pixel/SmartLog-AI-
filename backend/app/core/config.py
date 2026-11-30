@@ -47,13 +47,10 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 5_000_000
     max_upload_rows: int = 5_000
 
-    llm_provider: str = "mock"
+    llm_provider: str = "none"
     llm_api_key: str | None = None
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
-
-    simulator_interval_seconds: float = 1.0
-    simulator_burst_every: int = 20
 
     @property
     def cors_origin_list(self) -> list[str]:

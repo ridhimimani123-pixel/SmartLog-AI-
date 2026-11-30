@@ -40,19 +40,17 @@ const CHANNEL_LABEL: Record<AlertChannel, string> = {
   pagerduty: 'PagerDuty',
 };
 
-const CHANNELS: { id: AlertChannel; label: string; icon: typeof Mail; recipient: string }[] = [
-  { id: 'email', label: 'Email', icon: Mail, recipient: 'sre-oncall@smartlog.ai' },
-  { id: 'slack', label: 'Slack', icon: MessageSquare, recipient: '#sre-alerts' },
-  { id: 'pagerduty', label: 'PagerDuty', icon: Siren, recipient: 'on-call-sre' },
+const CHANNELS: { id: AlertChannel; label: string; icon: typeof Mail }[] = [
+  { id: 'email', label: 'Email', icon: Mail },
+  { id: 'slack', label: 'Slack', icon: MessageSquare },
+  { id: 'pagerduty', label: 'PagerDuty', icon: Siren },
 ]
 
-const SYSTEMS = [
-  { key: '', label: 'Any system' },
-  { key: 'crm', label: 'CRM' },
-  { key: 'hrms', label: 'HRMS' },
-  { key: 'billing', label: 'Billing' },
-  { key: 'cloud', label: 'Cloud' },
-]
+/** The API records the delivery outcome on every fired alert. */
+function deliveryStatus(alert: FiredAlert): string {
+  const delivery = alert.meta.delivery
+  return typeof delivery === 'string' ? delivery : 'not delivered (no channel configured)'
+}
 
 interface RuleForm {
   name: string
@@ -163,7 +161,6 @@ export default function Alerts() {
     void queryClient.invalidateQueries({ queryKey: ['alert-rules'] })
   }, [queryClient])
   useSocketEvent('alert.fired', refresh)
-  useSocketEvent('notification.sent', refresh)
   useSocketEvent('alert.updated', refresh)
 
   useEffect(() => {
@@ -285,10 +282,9 @@ export default function Alerts() {
           <p className="text-[11px] font-semibold tracking-[0.18em] text-brand uppercase">Response</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-fg sm:text-3xl">Alerts</h1>
           <p className="mt-2 max-w-3xl text-sm text-muted">
-            Rules are evaluated server-side on every ingested log. Fired alerts and notifications arrive live over the{' '}
-            <code className="rounded bg-panel px-1 py-0.5 font-mono text-[11px] text-brand">alert.fired</code> and{' '}
-            <code className="rounded bg-panel px-1 py-0.5 font-mono text-[11px] text-brand">notification.sent</code>{' '}
-            socket events.
+            Rules are evaluated server-side on every ingested log. Fired alerts arrive live over the{' '}
+            <code className="rounded bg-panel px-1 py-0.5 font-mono text-[11px] text-brand">alert.fired</code>{' '}
+            socket event.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -376,18 +372,13 @@ export default function Alerts() {
                 </select>
               </label>
               <label className="text-[11px] text-muted">
-                System
-                <select
+                System key (optional)
+                <input
                   value={form.system}
                   onChange={(event) => setForm({ ...form, system: event.target.value })}
+                  placeholder="Any system"
                   className="focus-ring mt-1 h-10 w-full rounded-xl border border-line bg-panel-2/70 px-3 text-sm text-fg"
-                >
-                  {SYSTEMS.map((system) => (
-                    <option key={system.key} value={system.key}>
-                      {system.label}
-                    </option>
-                  ))}
-                </select>
+                />
               </label>
               <label className="text-[11px] text-muted">
                 Minimum severity
@@ -430,7 +421,7 @@ export default function Alerts() {
 
             <div>
               <p className="mb-2 text-[10px] font-semibold tracking-[0.12em] text-muted uppercase">
-                Notification channels · simulated
+                Notification channels
               </p>
               <div className="flex flex-wrap gap-2">
                 {CHANNELS.map((channel) => {
@@ -456,7 +447,6 @@ export default function Alerts() {
                       )}
                     >
                       <Icon className="size-3.5" /> {channel.label}
-                      <span className="font-normal text-muted/80">{channel.recipient}</span>
                     </button>
                   )
                 })}
@@ -663,6 +653,9 @@ export default function Alerts() {
                     <p className="text-[11px] leading-relaxed text-fg">{alert.message}</p>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[10px] text-muted">matched {alert.matched_count} logs</span>
+                      <Badge tone="neutral" className="normal-case">
+                        {deliveryStatus(alert)}
+                      </Badge>
                       {alert.incident_id && (
                         <a
                           href={`/incidents/${alert.incident_id}`}
@@ -697,7 +690,7 @@ export default function Alerts() {
                 <Send className="size-4 text-violet" /> Notifications
               </span>
             }
-            subtitle="Every channel is simulated — nothing leaves this server."
+            subtitle="No delivery channel is configured, so fired alerts record that status instead of sending."
             action={
               <span className="font-mono text-[10px] text-muted">
                 {notifications.data?.total ?? 0} notification{(notifications.data?.total ?? 0) === 1 ? '' : 's'}
@@ -716,9 +709,6 @@ export default function Alerts() {
                     <Icon className="size-3.5 text-brand" />
                     {channel.label}
                     <span className="font-mono text-fg">{channelCounts[channel.id] ?? 0}</span>
-                    <Badge tone="warning" className="normal-case">
-                      simulated
-                    </Badge>
                   </div>
                 )
                             })
@@ -735,8 +725,8 @@ export default function Alerts() {
             ) : notificationItems.length === 0 ? (
               <EmptyState
                 icon={<Send className="size-5" />}
-                title="No notifications yet"
-                description="When a rule fires, one simulated notification is recorded per selected channel."
+                title="No notifications recorded"
+                description="No delivery channel is configured. Fired alerts store the rule and the “not delivered (no channel configured)” status."
               />
             ) : (
               <ul className="max-h-[420px] space-y-2 overflow-y-auto">

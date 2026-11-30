@@ -44,7 +44,6 @@ interface SampleLog {
 }
 
 const LEVELS: LogLevel[] = ['INFO', 'WARN', 'ERROR', 'CRITICAL']
-const SYSTEMS = ['', 'CRM', 'HRMS', 'Billing', 'Cloud']
 
 const SAMPLE_LOGS: SampleLog[] = [
   {
@@ -52,7 +51,7 @@ const SAMPLE_LOGS: SampleLog[] = [
     label: 'Database deadlock',
     hint: 'database_error · high confidence',
     level: 'ERROR',
-    system: 'Billing',
+    system: 'orders',
     text: '2026-11-26 10:02:11 ERROR [order-db] deadlock detected while waiting for lock on table orders; transaction 8842 rolled back after 40s',
   },
   {
@@ -60,7 +59,7 @@ const SAMPLE_LOGS: SampleLog[] = [
     label: 'Payment gateway 502',
     hint: 'api_failure · regex rule',
     level: 'ERROR',
-    system: 'Billing',
+    system: 'payments',
     text: '2026-11-26 10:04:32 ERROR [payments-api] payment gateway returned 502 Bad Gateway for charge ch_9f2 after 3 retries; capture pending',
   },
   {
@@ -68,7 +67,7 @@ const SAMPLE_LOGS: SampleLog[] = [
     label: 'Brute-force login',
     hint: 'login_failure · low band, needs review',
     level: 'WARN',
-    system: 'CRM',
+    system: 'identity',
     text: '2026-11-26 10:05:00 WARN [auth-proxy] 37 failed login attempts from 203.0.113.9 within 60 seconds for user admin',
   },
   {
@@ -76,7 +75,7 @@ const SAMPLE_LOGS: SampleLog[] = [
     label: 'Memory pressure / OOM',
     hint: 'resource_usage · high confidence',
     level: 'CRITICAL',
-    system: 'Cloud',
+    system: 'platform',
     text: '2026-11-26 10:06:10 CRITICAL [k8s-node-7] OOMKilled container smartlog-worker after memory pressure exceeded cgroup limit on node',
   },
   {
@@ -84,7 +83,7 @@ const SAMPLE_LOGS: SampleLog[] = [
     label: 'Workflow failure',
     hint: 'workflow_error · high confidence',
     level: 'ERROR',
-    system: 'HRMS',
+    system: 'workflow',
     text: '2026-11-26 10:07:20 ERROR [leave-workflow] workflow transition rejected: prerequisite approval step is missing for request 5512',
   },
   {
@@ -92,23 +91,23 @@ const SAMPLE_LOGS: SampleLog[] = [
     label: 'Routine user action',
     hint: 'user_action · no remediation',
     level: 'INFO',
-    system: 'CRM',
-    text: '2026-11-26 10:08:05 INFO [crm-web] user ada exported the monthly pipeline report with 240 rows',
+    system: 'analytics',
+    text: '2026-11-26 10:08:05 INFO [report-web] user ada exported the monthly pipeline report with 240 rows',
   },
   {
     id: 'ambiguous',
     label: 'Ambiguous payroll error',
     hint: 'workflow_error · low band, needs review',
     level: 'ERROR',
-    system: 'HRMS',
-    text: '2026-11-26 10:09:00 ERROR [hrms-api] request to payroll service failed with unexpected response while processing employee record',
+    system: 'workflow',
+    text: '2026-11-26 10:09:00 ERROR [records-api] request to payroll service failed with unexpected response while processing employee record',
   },
   {
     id: 'unseen',
     label: 'Unseen pattern (abstains)',
     hint: 'unknown_anomaly · OOD abstain',
     level: 'ERROR',
-    system: 'Cloud',
+    system: 'platform',
     text: '2026-11-26 10:10:00 ERROR [edge-node] chromium rendering pipeline stalled while compositing telemetry glyphs',
   },
   {
@@ -116,7 +115,7 @@ const SAMPLE_LOGS: SampleLog[] = [
     label: 'Security alert',
     hint: 'security_alert · high confidence',
     level: 'CRITICAL',
-    system: 'Cloud',
+    system: 'edge',
     text: '2026-11-26 10:11:00 CRITICAL [edge-gateway] blocked SQL injection attempt from 198.51.100.7 against /api/login',
   },
   {
@@ -124,8 +123,8 @@ const SAMPLE_LOGS: SampleLog[] = [
     label: 'Payment decline',
     hint: 'payment_issue · medium confidence',
     level: 'ERROR',
-    system: 'Billing',
-    text: '2026-11-26 10:12:00 ERROR [billing-api] card declined by acquirer for subscription renewal; payment authorization failed',
+    system: 'payments',
+    text: '2026-11-26 10:12:00 ERROR [payments-api] card declined by acquirer for subscription renewal; payment authorization failed',
   },
 ]
 
@@ -1027,12 +1026,18 @@ export default function Playground() {
                 ...LEVELS.map((item) => ({ value: item, label: item })),
               ]}
             />
-            <SelectField
-              label="System"
-              value={system}
-              onChange={setSystem}
-              options={SYSTEMS.map((item) => ({ value: item, label: item || 'Not specified' }))}
-            />
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
+                System
+              </span>
+              <input
+                value={system}
+                onChange={(event) => setSystem(event.target.value)}
+                placeholder="Not specified"
+                maxLength={24}
+                className="focus-ring h-10 w-full rounded-xl border border-line bg-panel-2/70 px-3 text-xs font-medium text-fg transition-colors hover:border-brand/40"
+              />
+            </label>
           </div>
 
           <textarea

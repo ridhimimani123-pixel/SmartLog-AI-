@@ -22,7 +22,6 @@ EDITABLE_KEYS = {
     "novelty_sensitivity",
     "dbscan_params",
     "llm_provider",
-    "simulator_params",
     "theme_default",
     "category_floors",
 }

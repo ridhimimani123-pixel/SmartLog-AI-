@@ -33,19 +33,6 @@ const TIME_RANGES = [
   { label: '30d', hours: 720 },
 ]
 
-interface SystemFilter {
-  key: string
-  label: string
-}
-
-/** Keys match `System.key` returned by /analytics/heatmap (lowercase). */
-const SYSTEMS: SystemFilter[] = [
-  { key: 'crm', label: 'CRM' },
-  { key: 'hrms', label: 'HRMS' },
-  { key: 'billing', label: 'Billing' },
-  { key: 'cloud', label: 'Cloud' },
-]
-
 const SEVERITY_COLORS: Record<string, string> = {
   Low: '#94a3b8',
   Medium: '#fbbf24',
@@ -214,7 +201,8 @@ function bucketIncidents(items: IncidentListItem[]): { bucket: string; count: nu
 
 export default function Dashboard() {
   const [hours, setHours] = useState(24)
-  const [selectedSystems, setSelectedSystems] = useState<string[]>(SYSTEMS.map((s) => s.key))
+  // null means "every system reported by the API"; the list is not fixed.
+  const [selectedSystems, setSelectedSystems] = useState<string[] | null>(null)
   const [downloadingDaily, setDownloadingDaily] = useState(false)
   const [pdfError, setPdfError] = useState<string | null>(null)
 
@@ -261,7 +249,8 @@ export default function Dashboard() {
     const cells = heatmap.data?.cells ?? []
     const byLocalHour = new Map<string, HeatmapCell>()
     for (const cell of cells) {
-      if (cell.count <= 0 || !selectedSystems.includes(cell.system)) continue
+      if (cell.count <= 0) continue
+      if (selectedSystems !== null && !selectedSystems.includes(cell.system)) continue
       // The API buckets by UTC hour; shift each cell to the viewer's local column.
       const hour = localHour(cell.hour)
       const key = `${cell.system}:${hour}`
@@ -285,19 +274,20 @@ export default function Dashboard() {
 
   const heatmapSystems = useMemo(() => {
     const present = new Set((heatmap.data?.cells ?? []).map((c) => c.system))
-    const known = SYSTEMS.filter((s) => present.has(s.key) || selectedSystems.includes(s.key))
-    const seen = new Set(known.map((s) => s.key))
-    const unknown = [...present]
-      .filter((key) => !seen.has(key))
+    return [...present]
       .sort()
-      .map((key) => ({ key, label: key }))
-    return [...known, ...unknown]
-  }, [heatmap.data, selectedSystems])
+      .map((key) => ({ key, label: key.replace(/_/g, ' ') }))
+  }, [heatmap.data])
+
+  const isSystemSelected = (key: string) =>
+    selectedSystems === null || selectedSystems.includes(key)
 
   const toggleSystem = (key: string) => {
-    setSelectedSystems((prev) =>
-      prev.includes(key) ? prev.filter((s) => s !== key) : [...prev, key],
-    )
+    const all = heatmapSystems.map((system) => system.key)
+    setSelectedSystems((prev) => {
+      const current = prev ?? all
+      return current.includes(key) ? current.filter((s) => s !== key) : [...current, key]
+    })
   }
 
   const downloadDailyPdf = async () => {
@@ -360,8 +350,8 @@ export default function Dashboard() {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {SYSTEMS.map(({ key, label }) => {
-              const active = selectedSystems.includes(key)
+            {heatmapSystems.map(({ key, label }) => {
+              const active = isSystemSelected(key)
               return (
                 <button
                   key={key}
@@ -457,7 +447,7 @@ export default function Dashboard() {
             ) : timeseries.isError ? (
               <EmptyState icon={<BarChart3 className="size-5" />} title="Could not load timeseries" description="Check that the backend is running on port 8000." />
             ) : (timeseries.data?.points.length ?? 0) === 0 ? (
-              <EmptyState icon={<BarChart3 className="size-5" />} title="No data in this window" description="Run the simulator or ingest logs to populate the chart." />
+              <EmptyState icon={<BarChart3 className="size-5" />} title="No data in this window" description="Send logs via Batch Upload, Web Import, POST /api/v1/ingest or tools/tail_logs.py." />
             ) : (
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -484,7 +474,7 @@ export default function Dashboard() {
             {incidents.isLoading ? (
               <Skeleton className="h-64" />
             ) : (incidentSeries.length ?? 0) === 0 ? (
-              <EmptyState icon={<ShieldAlert className="size-5" />} title="No incidents yet" description="Start the simulator or burst endpoint to create correlated incidents." />
+              <EmptyState icon={<ShieldAlert className="size-5" />} title="No incidents yet" description="Incidents appear when ingested logs are correlated into a burst." />
             ) : (
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -633,7 +623,7 @@ export default function Dashboard() {
                   <div key={key} className="mb-1 grid grid-cols-[72px_repeat(24,1fr)] gap-1">
                     <span
                       className={`flex items-center truncate pr-2 text-[11px] font-medium ${
-                        selectedSystems.includes(key) ? 'text-muted' : 'text-muted/40'
+                        isSystemSelected(key) ? 'text-muted' : 'text-muted/40'
                       }`}
                     >
                       {label}
@@ -641,7 +631,7 @@ export default function Dashboard() {
                     {Array.from({ length: 24 }).map((_, hour) => {
                       const count =
                         heatmapCells.find((c) => c.system === key && c.hour === hour)?.count ?? 0
-                      const visible = selectedSystems.includes(key)
+                      const visible = isSystemSelected(key)
                       const tooltip = `${label} · ${String(hour).padStart(2, '0')}:00 — ${
                         count > 0 ? `${count.toLocaleString()} logs` : 'no logs'
                       }`

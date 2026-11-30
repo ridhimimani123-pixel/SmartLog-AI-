@@ -84,8 +84,12 @@ def test_incident_detail_update_comment_and_summary(client, auth_headers) -> Non
         headers=auth_headers["analyst"],
     )
     assert summary.status_code == 200, summary.text
-    assert "root_cause" in summary.json()
-    assert "remediation" in summary.json()
+    payload = summary.json()
+    assert payload["root_cause"]
+    assert "remediation" in payload
+    # No LLM is configured in tests, so the summary must be the labelled template.
+    assert payload["provider"] == "template"
+    assert payload["label"] == "Template summary (LLM not configured)"
 
 
 def test_incident_404(client, auth_headers) -> None:

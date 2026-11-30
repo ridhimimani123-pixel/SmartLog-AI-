@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
@@ -30,3 +30,24 @@ def create_engine_for(database_url: str) -> Engine:
 
 def session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, expire_on_commit=False, autoflush=False, class_=Session)
+
+
+def apply_schema_updates(engine: Engine) -> None:
+    """Bring existing databases in line with current column defaults.
+
+    ``create_all`` never alters an existing table, so older databases keep the
+    historical notification status. Rows are rewritten to the new default with a
+    single idempotent statement; the statement is skipped when the table does
+    not exist yet (a fresh database is created from the current models).
+    """
+    tables = set(inspect(engine).get_table_names())
+    if "notifications" not in tables:
+        return
+    with engine.begin() as connection:
+        # Rewrite legacy/unknown statuses to the current default.
+        connection.execute(
+            text(
+                "UPDATE notifications SET status = 'pending' "
+                "WHERE status NOT IN ('pending', 'sent', 'failed', 'delivered')"
+            )
+        )

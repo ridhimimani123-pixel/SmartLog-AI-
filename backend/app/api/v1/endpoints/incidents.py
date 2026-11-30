@@ -24,7 +24,12 @@ from app.realtime import emit
 from app.schemas import CommentIn, FeedbackIn, IncidentPatch
 from app.services.audit import record_audit
 from app.services.incidents import incident_to_dict
-from app.services.llm import get_provider, log_llm_call
+from app.services.llm import (
+    TEMPLATE_LABEL,
+    get_provider,
+    log_llm_call,
+    template_summary,
+)
 from app.services.pdf import incident_pdf
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
@@ -248,18 +253,31 @@ def summarize_incident(
         ).all()
     ]
     provider = get_provider(settings)
-    answer = provider.summarize_incident(
-        {
-            "code": incident.code,
-            "category": incident.category,
-            "severity": incident.severity,
-            "services": json.loads(incident.services or "[]"),
-            "log_count": incident.log_count,
-        },
-        sample_logs,
-    )
+    facts = {
+        "code": incident.code,
+        "category": incident.category,
+        "severity": incident.severity,
+        "services": json.loads(incident.services or "[]"),
+        "log_count": incident.log_count,
+        "window_minutes": max(
+            1,
+            int((incident.window_end - incident.window_start).total_seconds() // 60),
+        ),
+    }
+    if provider is None:
+        answer = template_summary(facts, sample_logs)
+        label = TEMPLATE_LABEL
+    else:
+        try:
+            answer = provider.summarize_incident(facts, sample_logs)
+        except Exception as exc:  # noqa: BLE001 - provider failures are reported, not hidden
+            raise HTTPException(status_code=502, detail=f"LLM provider failed: {exc}") from exc
+        label = "LLM-suggested, needs review"
     incident.root_cause = answer.root_cause or answer.text
-    incident.remediation = json.dumps([{"text": item, "done": False} for item in answer.remediation])
+    if answer.remediation:
+        incident.remediation = json.dumps(
+            [{"text": item, "done": False} for item in answer.remediation]
+        )
     incident.updated_at = utcnow()
     log_llm_call(
         db,
@@ -274,7 +292,7 @@ def summarize_incident(
         "root_cause": incident.root_cause,
         "remediation": json.loads(incident.remediation),
         "provider": answer.provider,
-        "label": "LLM-suggested, needs review" if answer.provider != "mock" else "Mock provider (deterministic)",
+        "label": label,
     }
 
 

@@ -144,13 +144,10 @@ def incident_pdf(incident: dict, logs: list[dict], provider: str | None) -> byte
     ]
     story.append(_table(meta, styles, widths=[45 * mm, 120 * mm]))
 
-    offline = bool(provider) and (provider == "mock" or str(provider).endswith("->mock"))
-    story.append(
-        Paragraph(
-            "Root cause (offline mock narrative)" if offline else "Root cause",
-            styles["h2"],
-        )
-    )
+    if provider == "template":
+        story.append(Paragraph("Root cause — Template summary (LLM not configured)", styles["h2"]))
+    else:
+        story.append(Paragraph("Root cause", styles["h2"]))
     story.append(Paragraph(escape(incident.get("root_cause") or "No root cause stored."), styles["body"]))
 
     remediation = incident.get("remediation") or []

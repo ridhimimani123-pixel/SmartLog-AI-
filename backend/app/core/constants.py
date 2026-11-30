@@ -140,14 +140,6 @@ SEVERITY_ESCALATION_KEYWORDS: Final[dict[str, tuple[str, str]]] = {
     ),
 }
 
-SYSTEMS: Final[tuple[tuple[str, str], ...]] = (
-    ("crm", "CRM"),
-    ("hrms", "HRMS"),
-    ("billing", "Billing"),
-    ("cloud", "Cloud"),
-)
-SYSTEM_KEYS: Final[tuple[str, ...]] = tuple(k for k, _ in SYSTEMS)
-
 #: Confusion graph used for label noise and for the "commonly confused with" UI.
 CONFUSION_NEIGHBOURS: Final[dict[str, tuple[str, ...]]] = {
     "database_error": ("resource_usage", "api_failure"),

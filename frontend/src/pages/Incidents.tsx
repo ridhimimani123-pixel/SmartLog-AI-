@@ -380,7 +380,7 @@ export default function Incidents() {
                     title={items.length === 0 ? 'No incidents recorded yet' : 'No incidents match these filters'}
                     description={
                       items.length === 0
-                        ? 'Incidents appear here when correlated bursts are created by the simulator, ingestion or an upload.'
+                        ? 'Incidents appear here when ingested logs are correlated into a burst via Batch Upload, Web Import, POST /api/v1/ingest or tools/tail_logs.py.'
                         : 'Loosen one of the filters above to widen the queue.'
                     }
                     action={

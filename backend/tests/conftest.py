@@ -134,8 +134,6 @@ def api_app(tmp_path: Path, api_pipeline, project_root: Path):
         environment="test",
         rate_limit_per_minute=0,
         seed_on_startup=True,
-        simulator_interval_seconds=0.2,
-        simulator_burst_every=1000,
     )
     return create_app(settings, pipeline=api_pipeline)
 

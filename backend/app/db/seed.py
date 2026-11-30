@@ -64,10 +64,6 @@ def _seed_settings(db: Session, settings: Settings, artifacts: Path) -> None:
         "category_floors": CATEGORY_SEVERITY_FLOOR,
         "theme_default": "dark",
         "llm_provider": settings.llm_provider,
-        "simulator_params": {
-            "interval_seconds": settings.simulator_interval_seconds,
-            "burst_every": settings.simulator_burst_every,
-        },
     }
     calibration = artifacts / "calibration.json"
     if calibration.exists():

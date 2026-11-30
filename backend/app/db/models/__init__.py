@@ -343,7 +343,7 @@ class Notification(Base):
     )
     channel: Mapped[str] = mapped_column(String(12), nullable=False)
     recipient: Mapped[str] = mapped_column(String(255), nullable=False)
-    status: Mapped[str] = mapped_column(String(12), nullable=False, default="simulated")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
     payload: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     sent_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
@@ -379,7 +379,7 @@ class LLMCall(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     task: Mapped[str] = mapped_column(String(32), nullable=False)
     provider: Mapped[str] = mapped_column(String(32), nullable=False)
-    model: Mapped[str] = mapped_column(String(64), nullable=False, default="mock")
+    model: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     prompt_preview: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     latency_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     tokens_in: Mapped[int | None] = mapped_column(Integer)

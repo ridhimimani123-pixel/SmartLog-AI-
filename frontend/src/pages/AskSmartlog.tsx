@@ -21,6 +21,7 @@ import { cn } from '../lib/cn'
 import { formatDateTime } from '../lib/format'
 import type {
   ChatAnswer,
+  ChatConfig,
   ChatMessageRecord,
   ChatSessionDetail,
   ChatSessionSummary,
@@ -32,10 +33,6 @@ const SUGGESTIONS = [
   'What services are affected by payment failures?',
 ]
 
-function isOffline(provider: string): boolean {
-  return provider === 'mock' || provider.endsWith('->mock')
-}
-
 export default function AskSmartlog() {
   const queryClient = useQueryClient()
   const [sessionId, setSessionId] = useState<number | null>(null)
@@ -45,6 +42,14 @@ export default function AskSmartlog() {
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null)
   const [provider, setProvider] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
+
+  const config = useQuery({
+    queryKey: ['chat-config'],
+    queryFn: async () => {
+      const { data } = await api.get<ChatConfig>('/chat/config')
+      return data
+    },
+  })
 
   const sessions = useQuery({
     queryKey: ['chat-sessions'],
@@ -149,14 +154,23 @@ export default function AskSmartlog() {
           <p className="text-[11px] font-semibold tracking-[0.18em] text-brand uppercase">Assistant</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-fg sm:text-3xl">Ask SmartLog</h1>
           <p className="mt-2 max-w-3xl text-sm text-muted">
-            Answers are grounded in the incidents stored in this database and cite their real codes. The mock provider
-            never invents an incident; if the data cannot answer, it says so.
+            Answers are grounded in the incidents stored in this database and cite their real codes. The assistant is
+            enabled by a configured LLM and never invents an incident; if the data cannot answer, it says so.
           </p>
         </div>
         <Button size="sm" variant="secondary" leftIcon={<MessageSquarePlus className="size-3.5" />} onClick={startNew}>
           New conversation
         </Button>
       </div>
+
+      {config.data && !config.data.configured && (
+        <Card className="border-amber-500/30">
+          <CardBody className="flex flex-wrap items-center gap-3 text-xs text-amber-300">
+            <AlertTriangle className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1">{config.data.message}</span>
+          </CardBody>
+        </Card>
+      )}
 
       {error && (
         <Card className="border-rose-500/30">
@@ -261,8 +275,8 @@ export default function AskSmartlog() {
             }
             action={
               provider && (
-                <Badge tone={isOffline(provider) ? 'warning' : 'success'} className="normal-case">
-                  {isOffline(provider) ? 'Generated offline (mock provider)' : provider}
+                <Badge tone="success" className="normal-case">
+                  {provider}
                 </Badge>
               )
             }
@@ -331,11 +345,6 @@ export default function AskSmartlog() {
                             </a>
                           ))}
                         </div>
-                      )}
-                      {message.role === 'assistant' && isOffline(provider ?? '') && (
-                        <p className="mt-1.5 text-[9px] text-amber-400/80">
-                          Generated offline (mock provider) — no external model call.
-                        </p>
                       )}
                     </div>
                   </div>

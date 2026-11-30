@@ -160,16 +160,6 @@ class ChatIn(BaseModel):
     session_id: int | None = None
 
 
-# ---------------------------------------------------------------- simulator
-class BurstIn(BaseModel):
-    scenario: Literal["db_outage", "brute_force", "payment_failure"] = "db_outage"
-    count: int = Field(default=12, ge=3, le=60)
-
-
-class SimulatorStartIn(BaseModel):
-    interval_seconds: float | None = Field(default=None, gt=0.05, le=30.0)
-
-
 class SettingsUpdateIn(BaseModel):
     values: dict[str, Any]
 
