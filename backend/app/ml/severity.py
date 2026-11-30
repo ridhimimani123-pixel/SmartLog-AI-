@@ -19,7 +19,17 @@ from app.core.constants import (
     SEVERITY_RANK,
 )
 
-__all__ = ["derive_severity", "escalation_hits"]
+#: A line's own level bounds how severe it can be. Routine INFO/NOTICE lines
+#: (Apache `[notice]`, syslog info) must never surface as errors or High, and a
+#: WARN cannot become Critical just because of its category.
+LEVEL_SEVERITY_CAP: dict[str, str] = {
+    "INFO": "Medium",
+    "WARN": "High",
+    "ERROR": "Critical",
+    "CRITICAL": "Critical",
+}
+
+__all__ = ["derive_severity", "escalation_hits", "LEVEL_SEVERITY_CAP"]
 
 
 @lru_cache(maxsize=64)
@@ -50,6 +60,10 @@ def derive_severity(
     for severity in ("High", "Critical"):
         if severity in hits:
             rank = max(rank, SEVERITY_RANK[severity])
+
+    cap = LEVEL_SEVERITY_CAP.get(level.upper())
+    if cap is not None:
+        rank = min(rank, SEVERITY_RANK[cap])
 
     severity = SEVERITIES[rank]
     unconfirmed = False

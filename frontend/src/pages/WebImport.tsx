@@ -118,6 +118,7 @@ export default function WebImport() {
   }
 
   const runIngest = async (force = false) => {
+    if (ingesting) return
     const target = (preview?.requested_url ?? url).trim()
     setIngestError(null)
     if (!/^https?:\/\//i.test(target)) {
@@ -131,12 +132,15 @@ export default function WebImport() {
     }
     setDuplicate(null)
     setIngesting(true)
+    // Up to 500 lines run through the pipeline. Keep a hard ceiling so a stuck
+    // request can never leave the spinner running forever.
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), 120_000)
     try {
-      // Up to 500 lines run through the pipeline; allow a long request.
       const { data } = await api.post<WebIngestResponse>(
         '/web/ingest',
         { url: target, persist },
-        { timeout: 0 },
+        { timeout: 0, signal: controller.signal },
       )
       setIngest(data)
       setImportHistory((current) => {
@@ -150,8 +154,13 @@ export default function WebImport() {
       }
     } catch (error) {
       setIngest(null)
-      setIngestError(apiErrorMessage(error, 'Could not import that page.'))
+      setIngestError(
+        controller.signal.aborted
+          ? 'The import took longer than 2 minutes and was cancelled. Try a smaller page or check the backend logs.'
+          : apiErrorMessage(error, 'Could not import that page.'),
+      )
     } finally {
+      window.clearTimeout(timer)
       setIngesting(false)
     }
   }
@@ -344,7 +353,13 @@ export default function WebImport() {
               <span className="min-w-0 flex-1">
                 Already imported at {formatDateTime(duplicate.at)}, import again?
               </span>
-              <Button size="sm" variant="secondary" loading={ingesting} onClick={() => void runIngest(true)}>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={ingesting}
+                loading={ingesting}
+                onClick={() => void runIngest(true)}
+              >
                 Import again
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setDuplicate(null)}>

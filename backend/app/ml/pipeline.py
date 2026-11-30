@@ -20,8 +20,8 @@ from typing import Any, Protocol, Sequence
 
 import numpy as np
 
-from app.core.constants import LLM_MAX_BAND, UNKNOWN_CATEGORY
-from app.ml.confidence import BAND_ORDER, ConfidenceBreakdown, blend_confidence
+from app.core.constants import LLM_MAX_BAND, SEVERITY_RANK, UNKNOWN_CATEGORY
+from app.ml.confidence import BAND_ORDER, ConfidenceBreakdown, band_for, blend_confidence
 from app.ml.explain import explain_tokens
 from app.ml.preprocess import PreprocessedLog, preprocess
 from app.ml.rules import RuleMatch, match_rule
@@ -38,6 +38,9 @@ __all__ = [
 
 #: A rule only settles the answer when the model's probability backs it.
 RULE_AGREEMENT_PROBABILITY: float = 0.55
+#: A curated high-specificity rule (PAM auth failure, deadlock, Apache error) is
+#: strong evidence on its own; confidence never drops below the high band for it.
+RULE_CONFIDENCE_FLOOR: float = 85.0
 
 
 @dataclass(frozen=True)
@@ -338,6 +341,9 @@ class HybridPipeline:
                 )
             )
 
+        if rule_applied and rule is not None and rule.specificity == "high":
+            breakdown = _with_score(breakdown, max(breakdown.score, RULE_CONFIDENCE_FLOOR))
+
         if not rule_applied:
             if breakdown.abstained:
                 stage_used = "abstain"
@@ -411,6 +417,16 @@ class HybridPipeline:
         severity, unconfirmed = derive_severity(
             level, category, processed.normalized, confidence=breakdown.score
         )
+        if rule_applied and rule is not None:
+            # Failure rules (High/Critical) set a floor: a payment failure logged
+            # CRITICAL stays Critical. Routine/maintenance rules (Low/Medium) cap:
+            # "ALERT" in a logrotate message must not make a failed rotation
+            # Critical, and a routine session line never becomes High.
+            if SEVERITY_RANK.get(rule.severity, 0) >= SEVERITY_RANK["High"]:
+                if SEVERITY_RANK[rule.severity] > SEVERITY_RANK.get(severity, 0):
+                    severity = rule.severity
+            elif SEVERITY_RANK.get(severity, 0) > SEVERITY_RANK[rule.severity]:
+                severity = rule.severity
 
         # Explanation --------------------------------------------------------
         explanation = None
@@ -461,3 +477,10 @@ def _with_band(breakdown: ConfidenceBreakdown, band: str) -> ConfidenceBreakdown
     from dataclasses import replace
 
     return replace(breakdown, band=band)
+
+
+def _with_score(breakdown: ConfidenceBreakdown, score: float) -> ConfidenceBreakdown:
+    """Copy a breakdown with a floored score and the band that score implies."""
+    from dataclasses import replace
+
+    return replace(breakdown, score=score, band=band_for(score), abstained=False)

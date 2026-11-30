@@ -103,6 +103,62 @@ def test_csv_level_column_drives_severity(client, auth_headers) -> None:
     assert severities[1] == "High"
 
 
+def test_upload_returns_a_batch_id_and_stamps_rows(client, auth_headers) -> None:
+    response = client.post(
+        "/api/v1/uploads",
+        files={"file": ("incident.log", SAMPLE, "text/plain")},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["batch_id"] == body["id"]
+    results = client.get(
+        f"/api/v1/uploads/{body['batch_id']}/results", headers=auth_headers["viewer"]
+    ).json()
+    assert results["total"] == body["rows_ok"] == 3
+
+
+def test_duplicate_upload_returns_the_existing_batch(client, auth_headers) -> None:
+    first = client.post(
+        "/api/v1/uploads",
+        files={"file": ("repeat.log", SAMPLE, "text/plain")},
+        headers=auth_headers["analyst"],
+    )
+    assert first.status_code == 201, first.text
+    listing_before = client.get("/api/v1/uploads", headers=auth_headers["viewer"]).json()["total"]
+    second = client.post(
+        "/api/v1/uploads",
+        files={"file": ("repeat.log", SAMPLE, "text/plain")},
+        headers=auth_headers["analyst"],
+    )
+    assert second.status_code == 201, second.text
+    assert second.json()["id"] == first.json()["id"]
+    listing_after = client.get("/api/v1/uploads", headers=auth_headers["viewer"]).json()["total"]
+    assert listing_after == listing_before
+
+
+def test_upload_batches_one_incident_for_one_burst(client, auth_headers) -> None:
+    lines = "\n".join(
+        f"Jun 14 15:{16 + i:02d}:01 combo sshd(pam_unix)[{30000 + i}]: "
+        f"authentication failure; logname= uid=0 euid=0 tty=NODEVssh ruser= rhost=10.0.0.{i + 1} user=root"
+        for i in range(40)
+    )
+    response = client.post(
+        "/api/v1/uploads",
+        files={"file": ("burst.log", lines + "\n", "text/plain")},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["rows_ok"] == 40
+    incidents = client.get(
+        "/api/v1/incidents", params={"size": 50}, headers=auth_headers["viewer"]
+    ).json()["items"]
+    login = [item for item in incidents if item["category"] == "login_failure"]
+    assert len(login) == 1, login
+    assert login[0]["log_count"] == 40
+    assert login[0]["window_start"].startswith("2026-06-14T15:16:01")
+
+
 def test_upload_rejects_unsupported_extension(client, auth_headers) -> None:
     response = client.post(
         "/api/v1/uploads",

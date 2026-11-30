@@ -80,3 +80,83 @@ def test_pam_rules_do_not_match_near_miss_lines(text: str) -> None:
 
 def test_rules_version_is_pinned() -> None:
     assert RULES_VERSION == "2026.11.2"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected", "category", "severity"),
+    [
+        (
+            "[Sun Dec 04 04:47:44 2005] [notice] jk2_init() Found child 123 in scoreboard slot 4",
+            "apache-notice",
+            "user_action",
+            "Low",
+        ),
+        (
+            "[Sun Dec 04 04:47:44 2005] [notice] workerEnv.init() ok /etc/httpd/conf/workers2.properties",
+            "apache-notice",
+            "user_action",
+            "Low",
+        ),
+        (
+            "[Sun Dec 04 05:47:44 2005] [error] mod_jk child workerEnv in error state 6",
+            "apache-jk-error",
+            "api_failure",
+            "High",
+        ),
+        (
+            "[Sun Dec 04 05:48:44 2005] [error] [client 10.0.0.1] Directory index forbidden by rule: /var/www/html/",
+            "apache-dir-forbidden",
+            "security_alert",
+            "Medium",
+        ),
+        (
+            "Jun 14 15:16:03 combo su(pam_unix)[23]: session opened for user cyrus by (uid=0)",
+            "os-su-session",
+            "user_action",
+            "Low",
+        ),
+        (
+            "Jun 14 15:16:03 combo sshd(pam_unix)[24]: session opened for user root by (uid=0)",
+            "os-sshd-session",
+            "user_action",
+            "Low",
+        ),
+        (
+            "Jun 14 15:16:05 combo ftpd[15919]: connection from 210.223.97.117",
+            "os-ftpd",
+            "user_action",
+            "Low",
+        ),
+        (
+            "Jun 15 04:06:20 combo logrotate: ALERT exited abnormally with [1]",
+            "os-logrotate-failure",
+            "workflow_error",
+            "Medium",
+        ),
+        (
+            "Jun 15 04:07:20 combo kernel: Kernel panic - not syncing: Fatal exception",
+            "os-kernel-panic",
+            "resource_usage",
+            "Critical",
+        ),
+        (
+            "Jun 15 04:08:20 combo xinetd[123]: START: sgi_fam pid=456",
+            "os-xinetd",
+            "user_action",
+            "Low",
+        ),
+        (
+            "Jun 15 04:09:20 combo cupsd[789]: Listening to 0.0.0.0 on port 631",
+            "os-cups",
+            "user_action",
+            "Low",
+        ),
+    ],
+)
+def test_linux_and_apache_rules(text: str, expected: str, category: str, severity: str) -> None:
+    match = match_rule(text)
+    assert match is not None, text
+    assert match.rule_id == expected, (text, match.rule_id)
+    assert match.category == category
+    assert match.severity == severity
+    assert match.specificity == "high" or expected in {"os-xinetd", "os-cups"}

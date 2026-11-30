@@ -207,7 +207,7 @@ def test_line_without_level_is_info_in_web_import(monkeypatch, client, auth_head
     assert response.json()["items"][0]["level"] == "INFO"
 
 
-def test_keyword_escalation_still_lifts_info_lines(monkeypatch, client, auth_headers) -> None:
+def test_info_level_caps_keyword_escalation(monkeypatch, client, auth_headers) -> None:
     body = "upstream dependency timeout while serving request\n"
     _install(monkeypatch, {"/plain.txt": _text_route(body)})
     response = client.post(
@@ -218,7 +218,127 @@ def test_keyword_escalation_still_lifts_info_lines(monkeypatch, client, auth_hea
     assert response.status_code == 200, response.text
     item = response.json()["items"][0]
     assert item["level"] == "INFO"
+    # INFO/NOTICE lines are informational: no keyword may make them High.
+    assert item["severity"] == "Medium"
+
+
+def test_apache_notice_is_routine_not_an_error(monkeypatch, client, auth_headers) -> None:
+    body = "[Sun Dec 04 04:47:44 2005] [notice] workerEnv.init() ok /etc/httpd/conf/workers2.properties\n"
+    _install(monkeypatch, {"/apache.log": _text_route(body)})
+    response = client.post(
+        "/api/v1/web/ingest",
+        json={"url": "http://93.184.216.34/apache.log", "persist": False},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 200, response.text
+    item = response.json()["items"][0]
+    assert item["level"] == "INFO"
+    assert item["category"] == "user_action"
+    assert item["severity"] in {"Low", "Medium"}
+
+
+def test_apache_error_state_is_a_high_api_failure(monkeypatch, client, auth_headers) -> None:
+    body = "[Sun Dec 04 05:47:44 2005] [error] mod_jk child workerEnv in error state 6\n"
+    _install(monkeypatch, {"/apache.log": _text_route(body)})
+    response = client.post(
+        "/api/v1/web/ingest",
+        json={"url": "http://93.184.216.34/apache.log", "persist": False},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 200, response.text
+    item = response.json()["items"][0]
+    assert item["level"] == "ERROR"
+    assert item["category"] == "api_failure"
     assert item["severity"] == "High"
+    assert item["band"] == "high"
+
+
+def test_sshd_pam_failure_is_high_confidence_login_failure(monkeypatch, client, auth_headers) -> None:
+    body = (
+        "Jun 14 15:16:01 combo sshd(pam_unix)[19939]: authentication failure; "
+        "logname= uid=0 euid=0 tty=NODEVssh ruser= rhost=218.188.2.4\n"
+    )
+    _install(monkeypatch, {"/sshd.log": _text_route(body)})
+    response = client.post(
+        "/api/v1/web/ingest",
+        json={"url": "http://93.184.216.34/sshd.log", "persist": False},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 200, response.text
+    item = response.json()["items"][0]
+    assert item["category"] == "login_failure"
+    assert item["confidence"] >= 85.0
+    assert item["band"] == "high"
+
+
+def _sshd_burst(minute_start: int, count: int) -> str:
+    return "\n".join(
+        f"Jun 14 15:{minute_start + i:02d}:01 combo sshd(pam_unix)[{20000 + i}]: "
+        f"authentication failure; logname= uid=0 euid=0 tty=NODEVssh ruser= rhost=10.0.0.{i + 1} user=root"
+        for i in range(count)
+    )
+
+
+def test_ingest_returns_and_stamps_one_batch_id(monkeypatch, client, auth_headers) -> None:
+    _install(monkeypatch, {"/logs.txt": _text_route(FIXTURES.joinpath("sample.txt").read_text())})
+    response = client.post(
+        "/api/v1/web/ingest",
+        json={"url": PUBLIC_URL, "persist": True},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert isinstance(body["batch_id"], int)
+    results = client.get(
+        f"/api/v1/uploads/{body['batch_id']}/results", headers=auth_headers["viewer"]
+    )
+    assert results.status_code == 200
+    assert results.json()["total"] == body["rows_ok"]
+
+
+def test_reimporting_the_same_page_returns_the_existing_result(monkeypatch, client, auth_headers) -> None:
+    _install(monkeypatch, {"/logs.txt": _text_route(FIXTURES.joinpath("sample.txt").read_text())})
+    first = client.post(
+        "/api/v1/web/ingest", json={"url": PUBLIC_URL, "persist": True}, headers=auth_headers["analyst"]
+    ).json()
+    before = client.get("/api/v1/logs", headers=auth_headers["viewer"]).json()["total"]
+    second = client.post(
+        "/api/v1/web/ingest", json={"url": PUBLIC_URL, "persist": True}, headers=auth_headers["analyst"]
+    )
+    assert second.status_code == 200, second.text
+    body = second.json()
+    assert body["batch_id"] == first["batch_id"]
+    assert body["rows_ok"] == first["rows_ok"]
+    assert body["summary"]["categories"] == first["summary"]["categories"]
+    after = client.get("/api/v1/logs", headers=auth_headers["viewer"]).json()["total"]
+    assert after == before
+
+
+def test_incident_uses_line_timestamps_and_repeat_bursts_merge(monkeypatch, client, auth_headers) -> None:
+    _install(
+        monkeypatch,
+        {
+            "/burst-a.log": _text_route(_sshd_burst(16, 5) + "\n"),
+            "/burst-b.log": _text_route(_sshd_burst(21, 5) + "\n"),
+        },
+    )
+    for path in ("/burst-a.log", "/burst-b.log"):
+        response = client.post(
+            "/api/v1/web/ingest",
+            json={"url": f"http://93.184.216.34{path}", "persist": True},
+            headers=auth_headers["analyst"],
+        )
+        assert response.status_code == 200, response.text
+
+    incidents = client.get(
+        "/api/v1/incidents", params={"size": 50}, headers=auth_headers["viewer"]
+    ).json()["items"]
+    login = [item for item in incidents if item["category"] == "login_failure"]
+    assert len(login) == 1, login
+    assert login[0]["log_count"] == 10
+    # The window comes from the syslog lines (Jun 14), not from ingestion time.
+    assert login[0]["window_start"].startswith("2026-06-14T15:16:01")
+    assert login[0]["window_end"].startswith("2026-06-14T15:25:01")
 
 
 def test_ingest_with_persist_writes_web_sourced_logs(monkeypatch, client, auth_headers) -> None:

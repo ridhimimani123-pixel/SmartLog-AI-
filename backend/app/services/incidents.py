@@ -264,20 +264,40 @@ def correlate_recent(
     for log, prediction in rows:
         groups[(prediction.category, log.service or "unknown")].append((log, prediction))
 
-    touched: list[Incident] = []
+    candidates: list[tuple[str, str, list[tuple[Log, Prediction]]]] = []
     for (category, service), members in sorted(
         groups.items(), key=lambda item: len(item[1]), reverse=True
     ):
-        if len(touched) >= max_groups:
+        if len(candidates) >= max_groups:
             break
         if len(members) < min_logs or category in ROUTINE_CATEGORIES:
             continue
         severities = [prediction.severity for _log, prediction in members]
         if SEVERITY_RANK.get(_highest_severity(severities), 0) < SEVERITY_RANK["Medium"]:
             continue
-        sample = members[:40]
-        vectors = pipeline.embedder.encode([log.normalized_text for log, _ in sample])
-        if _mean_pairwise_similarity(np.asarray(vectors)) < SIMILARITY_FLOOR:
+        candidates.append((category, service, members))
+
+    # Similarity verification only matters for the rolling simulator path. A file
+    # import is already grouped by its own category labels, and re-encoding its
+    # samples is the single most expensive step of the request.
+    if batch_id is None:
+        samples = [members[:40] for _category, _service, members in candidates]
+        sample_texts = [log.normalized_text for sample in samples for log, _ in sample]
+        vectors = (
+            np.asarray(pipeline.embedder.encode(sample_texts), dtype=float)
+            if sample_texts
+            else None
+        )
+    else:
+        samples = [[] for _ in candidates]
+        vectors = None
+
+    touched: list[Incident] = []
+    offset = 0
+    for (category, service, members), sample in zip(candidates, samples):
+        group_vectors = vectors[offset : offset + len(sample)] if vectors is not None else None
+        offset += len(sample)
+        if group_vectors is not None and _mean_pairwise_similarity(group_vectors) < SIMILARITY_FLOOR:
             continue
         logs = [log for log, _ in members]
         predictions = {log.id: prediction for log, prediction in members}

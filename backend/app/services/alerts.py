@@ -155,6 +155,7 @@ def evaluate_rules_batch(
     fallback = fallback or pairs[-1]
     now = utcnow()
     fired: list[Alert] = []
+    categories_in_batch = {prediction.category for _log, prediction in pairs}
     rules = db.execute(select(AlertRule).where(AlertRule.enabled.is_(True))).scalars().all()
     for rule in rules:
         try:
@@ -162,6 +163,11 @@ def evaluate_rules_batch(
         except json.JSONDecodeError:
             continue
         if condition.get("spike"):
+            continue
+        # A rule about a category this batch never produced cannot have been
+        # triggered by it; skip the (expensive) window count entirely.
+        wanted = condition.get("category")
+        if wanted and wanted not in categories_in_batch:
             continue
         window = int(condition.get("window_seconds", 300))
         since = now - timedelta(seconds=window)

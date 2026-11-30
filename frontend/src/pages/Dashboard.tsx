@@ -309,6 +309,8 @@ export default function Dashboard() {
     }
   }
 
+  const rangeLabel = TIME_RANGES.find((range) => range.hours === hours)?.label ?? `${hours}h`
+
   return (
     <div className="animate-fade-up space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -388,7 +390,7 @@ export default function Dashboard() {
         <KpiCard
           label="Logs classified"
           value={overview.data?.logs_in_window ?? '—'}
-          hint={`(all time) · ${overview.data?.total_logs ?? 0} total`}
+          hint={`(last ${rangeLabel}) · ${overview.data?.total_logs ?? 0} all time`}
           series={timeseries.data?.points.map((p) => p.count) ?? []}
           icon={<Activity className="size-4" />}
           tone="brand"

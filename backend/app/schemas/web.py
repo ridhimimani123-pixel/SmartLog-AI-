@@ -58,6 +58,8 @@ class WebSummary(BaseModel):
 
 
 class WebIngestOut(WebProvenance):
+    #: One id per ingest request; also stored on every log row.
+    batch_id: int | None = None
     line_count: int
     rows_total: int
     rows_ok: int

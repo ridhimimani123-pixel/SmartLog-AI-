@@ -150,6 +150,7 @@ export default function Upload() {
 
   const uploadFile = useCallback(
     async (file: File) => {
+      if (uploadingRef.current) return
       setError(null)
       setNotice(null)
       setProgress(null)
@@ -165,17 +166,28 @@ export default function Upload() {
       form.append('file', file)
       uploadingRef.current = true
       setPending(true)
+      // The endpoint classifies every row before responding. A hard ceiling keeps
+      // a stalled request from leaving the spinner running forever.
+      const controller = new AbortController()
+      const timer = window.setTimeout(() => controller.abort(), 300_000)
       try {
-        // The endpoint classifies every row before responding, so allow a long timeout.
-        const { data } = await api.post<UploadRecord>('/uploads', form, { timeout: 0 })
+        const { data } = await api.post<UploadRecord>('/uploads', form, {
+          timeout: 0,
+          signal: controller.signal,
+        })
         setActiveId(data.id)
         setProgress({ upload_id: data.id, processed: data.rows_total, total: data.rows_total, percent: 100 })
         setNotice(`${data.filename}: ${data.rows_ok} of ${data.rows_total} rows classified.`)
         void queryClient.invalidateQueries({ queryKey: ['uploads'] })
         void queryClient.invalidateQueries({ queryKey: ['upload-results', data.id] })
       } catch (uploadError) {
-        setError(apiErrorMessage(uploadError, 'The upload failed.'))
+        setError(
+          controller.signal.aborted
+            ? 'The upload took longer than 5 minutes and was cancelled. Try a smaller file or check the backend logs.'
+            : apiErrorMessage(uploadError, 'The upload failed.'),
+        )
       } finally {
+        window.clearTimeout(timer)
         uploadingRef.current = false
         setPending(false)
       }
