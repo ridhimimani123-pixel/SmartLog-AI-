@@ -647,7 +647,7 @@ export default function Alerts() {
                 <EmptyState
                   icon={<Siren className="size-5" />}
                   title={alertFilter === 'all' ? 'No alerts have fired' : `No ${alertFilter} alerts`}
-                  description="Rules are checked after each stored log. Start the simulator or Demo Mode to see one fire."
+                  description="Rules are checked after each stored log. Upload a file or import a URL to see one fire."
                 />
               </div>
             ) : (

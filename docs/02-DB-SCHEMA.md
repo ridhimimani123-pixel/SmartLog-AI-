@@ -54,7 +54,7 @@ erDiagram
 | created_at | dt | NOT NULL default now |
 | last_login_at | dt | nullable |
 
-Seeded: `admin@smartlog.ai / Admin@123` (admin), `analyst@smartlog.ai / Analyst@123` (analyst), `viewer@smartlog.ai / Viewer@123` (viewer).
+No accounts are seeded by default. The first admin is created on first start from `ADMIN_EMAIL` and `ADMIN_PASSWORD` when both are set and no user exists yet.
 
 ### `api_keys`
 | column | type | constraints |

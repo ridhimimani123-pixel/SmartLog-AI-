@@ -5,7 +5,6 @@ import { Shell } from './components/layout/Shell'
 import Alerts from './pages/Alerts'
 import Anomalies from './pages/Anomalies'
 import AskSmartlog from './pages/AskSmartlog'
-import DemoMode from './pages/DemoMode'
 import Dashboard from './pages/Dashboard'
 import IncidentDetailPage from './pages/IncidentDetail'
 import Incidents from './pages/Incidents'
@@ -47,7 +46,6 @@ export default function App() {
           <Route path="/models" element={<ModelPerformance />} />
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/ask" element={<AskSmartlog />} />
-          <Route path="/demo" element={<DemoMode />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<NotFound />} />

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { ArrowRight, Info, LockKeyhole, Mail, ShieldCheck, Sparkles, TriangleAlert } from 'lucide-react'
+import { ArrowRight, Info, LockKeyhole, Mail, TriangleAlert } from 'lucide-react'
 import { AuthAside } from '../components/auth/AuthAside'
 import { Button } from '../components/ui/Button'
 import { Input, PasswordInput } from '../components/ui/Input'
@@ -9,8 +9,6 @@ import { Logo } from '../components/ui/Logo'
 import { isRemembered } from '../lib/authStorage'
 import { useAuthStore } from '../store/auth'
 
-const DEMO = { email: 'admin@smartlog.ai', password: 'Admin@123' }
-const DEMO_VIEWER = { email: 'viewer@smartlog.ai', password: 'Viewer@123' }
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 interface FromState {
@@ -24,7 +22,6 @@ export default function Login() {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [viewerLoading, setViewerLoading] = useState(false)
 
   const login = useAuthStore((s) => s.login)
   const user = useAuthStore((s) => s.user)
@@ -59,28 +56,6 @@ export default function Login() {
       setFormError(error instanceof Error ? error.message : 'Unable to sign in right now.')
     } finally {
       setSubmitting(false)
-    }
-  }
-
-  const fillDemo = () => {
-    setEmail(DEMO.email)
-    setPassword(DEMO.password)
-    setErrors({})
-    setFormError(null)
-    toast.success('Demo credentials filled — press Sign in', { id: 'demo-fill' })
-  }
-
-  const continueAsViewer = async () => {
-    setFormError(null)
-    setViewerLoading(true)
-    try {
-      const signedIn = await login(DEMO_VIEWER.email, DEMO_VIEWER.password, false)
-      toast.success(`Signed in as ${signedIn.full_name} (viewer)`, { icon: '👁️' })
-      navigate('/dashboard', { replace: true })
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Unable to start the viewer demo.')
-    } finally {
-      setViewerLoading(false)
     }
   }
 
@@ -188,35 +163,6 @@ export default function Login() {
               {submitting ? 'Signing in…' : 'Sign in'}
               {!submitting && <ArrowRight className="size-4" />}
             </Button>
-
-            <div className="mt-5 rounded-2xl border border-line bg-panel-2/50 p-3.5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-fg uppercase">
-                    <Sparkles className="size-3.5 text-brand" /> Demo credentials
-                  </p>
-                  <p className="mt-1 font-mono text-[11px] text-muted">
-                    admin@smartlog.ai <span className="text-muted/50">/</span> Admin@123
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={fillDemo}
-                  className="focus-ring shrink-0 rounded-lg border border-brand/30 bg-brand/10 px-2.5 py-1.5 text-[11px] font-semibold text-brand transition-colors hover:bg-brand/20"
-                >
-                  Click to fill
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={continueAsViewer}
-                disabled={viewerLoading || submitting}
-                className="focus-ring mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-panel px-3 py-2 text-[11px] font-semibold text-muted transition-colors hover:border-brand/40 hover:text-fg disabled:opacity-60"
-              >
-                <ShieldCheck className="size-3.5" />
-                {viewerLoading ? 'Opening viewer session…' : 'Continue as demo viewer (read-only)'}
-              </button>
-            </div>
           </form>
 
           <p className="animate-fade-up delay-3 mt-6 text-center text-xs text-muted">

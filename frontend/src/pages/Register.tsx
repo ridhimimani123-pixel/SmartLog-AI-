@@ -47,7 +47,7 @@ export default function Register() {
     else if (password.length > 72) next.password = 'Use 72 characters or fewer.'
     if (!confirm) next.confirm = 'Confirm your password.'
     else if (confirm !== password) next.confirm = 'Passwords do not match.'
-    if (!terms) next.confirm = next.confirm ?? 'Accept the demo terms to continue.'
+    if (!terms) next.confirm = next.confirm ?? 'Accept the terms to continue.'
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -187,13 +187,13 @@ export default function Register() {
                 checked={terms}
                 onChange={(e) => {
                   setTerms(e.target.checked)
-                  if (errors.confirm === 'Accept the demo terms to continue.') {
+                  if (errors.confirm === 'Accept the terms to continue.') {
                     setErrors((prev) => ({ ...prev, confirm: undefined }))
                   }
                 }}
                 className="focus-ring mt-0.5 size-4 rounded border-line accent-[var(--sl-brand)]"
               />
-              I understand this is an academic demo and seeded data may be reset by an administrator.
+              I understand an administrator can manage this workspace and its data.
             </label>
 
             {formError && (

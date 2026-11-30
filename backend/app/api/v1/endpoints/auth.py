@@ -14,8 +14,8 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
+from app.core.avatar import avatar_color
 from app.db.models import User, utcnow
-from app.db.seed import avatar_color
 from app.schemas import LoginIn, RefreshIn, RegisterIn, TokenOut, UserOut, UserPatch
 from app.services.audit import record_audit
 

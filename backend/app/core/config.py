@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 240
     seed_on_startup: bool = True
 
+    # First-run bootstrap: one admin is created when both are set and no user exists.
+    admin_email: str | None = None
+    admin_password: str | None = None
+
     max_upload_bytes: int = 5_000_000
     max_upload_rows: int = 5_000
 

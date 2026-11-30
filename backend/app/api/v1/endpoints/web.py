@@ -263,7 +263,10 @@ def ingest(
 
         stage = time.perf_counter()
         systems = system_lookup(db)
-        host = (urlparse(page.url).hostname or "")[:80] or None
+        parsed = urlparse(page.url)
+        host = (parsed.hostname or "")[:80] or None
+        # The real source is the page itself: host + path.
+        source_key = f"{parsed.hostname or ''}{parsed.path or '/'}"
         pairs = store_results_bulk(
             db,
             [result for _line, _level, _ts, result in rows],
@@ -275,6 +278,8 @@ def ingest(
             source=SOURCE,
             upload_id=batch.id,
             systems=systems,
+            system_key=source_key,
+            system_name=source_key,
         )
         timings["persist_ms"] = (time.perf_counter() - stage) * 1000
 

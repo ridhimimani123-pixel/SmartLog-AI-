@@ -6,7 +6,6 @@ import {
   Globe,
   LayoutDashboard,
   MessagesSquare,
-  PlayCircle,
   Radar,
   Settings,
   Siren,
@@ -41,7 +40,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/models', label: 'Model Performance', icon: Gauge, phase: 'Phase 6' },
   { to: '/alerts', label: 'Alerts', icon: BellRing, phase: 'Phase 7b' },
   { to: '/ask', label: 'Ask SmartLog', icon: MessagesSquare, phase: 'Phase 7b' },
-  { to: '/demo', label: 'Demo Mode', icon: PlayCircle, phase: 'Phase 7b' },
   { to: '/settings', label: 'Settings', icon: Settings, phase: 'Phase 7b' },
 ]
 

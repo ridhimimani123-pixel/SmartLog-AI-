@@ -1,20 +1,24 @@
 """Idempotent database seeding.
 
-Seeds the three demo accounts, the four systems, default settings, the default
-alert rules and an *active* model-run row built from the real
-``artifacts/metrics.json`` so the Model Performance page has honest numbers from
-the first request.
+Creates default settings, the default alert rules and an *active* model-run row
+built from the real ``artifacts/metrics.json`` so the Model Performance page has
+honest numbers from the first request.
+
+No account is seeded by default. When ``ADMIN_EMAIL`` and ``ADMIN_PASSWORD`` are
+both set and the database has no users yet, exactly one admin is created from
+them; otherwise nothing is created and the first account is made by registering.
+Systems are not seeded either: they are created on ingest from the real source.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.avatar import avatar_color
 from app.core.config import Settings
 from app.core.constants import (
     CATEGORY_SEVERITY_FLOOR,
@@ -25,51 +29,27 @@ from app.core.constants import (
     ABSTAIN_PROBABILITY,
 )
 from app.core.security import hash_password
-from app.db.models import ModelClassMetric, ModelRun, Setting, System, User
+from app.db.models import ModelClassMetric, ModelRun, Setting, User
 from app.db.models import AlertRule
 
-DEMO_USERS = (
-    ("admin@smartlog.ai", "Admin@123", "Ada Admin", "admin"),
-    ("analyst@smartlog.ai", "Analyst@123", "Noah Analyst", "analyst"),
-    ("viewer@smartlog.ai", "Viewer@123", "Vera Viewer", "viewer"),
-)
 
-SYSTEMS = (
-    ("crm", "CRM", "#22d3ee"),
-    ("hrms", "HRMS", "#a78bfa"),
-    ("billing", "Billing", "#f97316"),
-    ("cloud", "Cloud", "#6366f1"),
-)
-
-
-def avatar_color(email: str) -> str:
-    palette = ("#22d3ee", "#6366f1", "#a78bfa", "#f97316", "#34d399", "#f472b6")
-    digest = hashlib.sha256(email.encode()).digest()[0]
-    return palette[digest % len(palette)]
-
-
-def _seed_users(db: Session) -> None:
-    existing = {email for (email,) in db.execute(select(User.email)).all()}
-    for email, password, full_name, role in DEMO_USERS:
-        if email in existing:
-            continue
-        db.add(
-            User(
-                email=email,
-                hashed_password=hash_password(password),
-                full_name=full_name,
-                role=role,
-                avatar_color=avatar_color(email),
-            )
+def bootstrap_admin(db: Session, settings: Settings) -> None:
+    """Create one admin from ADMIN_EMAIL / ADMIN_PASSWORD when there are no users."""
+    email = (settings.admin_email or "").strip().lower()
+    password = settings.admin_password or ""
+    if not email or not password:
+        return
+    if db.execute(select(func.count(User.id))).scalar_one() > 0:
+        return
+    db.add(
+        User(
+            email=email,
+            hashed_password=hash_password(password),
+            full_name="Administrator",
+            role="admin",
+            avatar_color=avatar_color(email),
         )
-    db.flush()
-
-
-def _seed_systems(db: Session) -> None:
-    existing = {key for (key,) in db.execute(select(System.key)).all()}
-    for key, name, color in SYSTEMS:
-        if key not in existing:
-            db.add(System(key=key, name=name, color=color))
+    )
     db.flush()
 
 
@@ -182,8 +162,7 @@ def _seed_model_run(db: Session, artifacts: Path) -> None:
 
 def seed_database(db: Session, settings: Settings) -> None:
     artifacts = settings.artifacts_path
-    _seed_users(db)
-    _seed_systems(db)
+    bootstrap_admin(db, settings)
     _seed_settings(db, settings, artifacts)
     _seed_rules(db)
     _seed_model_run(db, artifacts)

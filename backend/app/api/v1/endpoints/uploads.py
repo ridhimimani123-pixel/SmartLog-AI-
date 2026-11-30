@@ -193,6 +193,8 @@ def _process(app, upload_id: int, lines: list[str]) -> None:
             source="upload",
             upload_id=upload.id,
             systems=systems,
+            system_key=upload.filename,
+            system_name=upload.filename,
         )
         timings["persist_ms"] = (time.perf_counter() - stage) * 1000
         emit(

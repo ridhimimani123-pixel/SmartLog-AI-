@@ -140,49 +140,64 @@ def api_app(tmp_path: Path, api_pipeline, project_root: Path):
     return create_app(settings, pipeline=api_pipeline)
 
 
+#: Test-only credentials. They live only in backend/tests: production seeds no
+#: accounts unless ADMIN_EMAIL / ADMIN_PASSWORD are set on first start.
+TEST_ACCOUNTS = {
+    "admin": {"email": "admin@smartlog.ai", "password": "Admin@123", "full_name": "Ada Admin"},
+    "analyst": {"email": "analyst@smartlog.ai", "password": "Analyst@123", "full_name": "Noah Analyst"},
+    "viewer": {"email": "viewer@smartlog.ai", "password": "Viewer@123", "full_name": "Vera Viewer"},
+}
+
+
+def _create_test_users(app) -> None:
+    """Insert the three role accounts straight into the test database."""
+    from sqlalchemy import select
+
+    from app.core.avatar import avatar_color
+    from app.core.security import hash_password
+    from app.db.models import User
+
+    session = app.state.sessionmaker()
+    try:
+        for role, account in TEST_ACCOUNTS.items():
+            exists = session.execute(
+                select(User.id).where(User.email == account["email"])
+            ).scalar_one_or_none()
+            if exists is not None:
+                continue
+            session.add(
+                User(
+                    email=account["email"],
+                    hashed_password=hash_password(account["password"]),
+                    full_name=account["full_name"],
+                    role=role,
+                    avatar_color=avatar_color(account["email"]),
+                )
+            )
+        session.commit()
+    finally:
+        session.close()
+
+
 @pytest.fixture()
 def client(api_app):
     from fastapi.testclient import TestClient
 
     with TestClient(api_app) as test_client:
+        _create_test_users(api_app.fastapi_app)
         yield test_client
 
 
 @pytest.fixture()
 def tokens(client) -> dict[str, str]:
-    # Ensure test users exist by registering them if needed
-    accounts = {
-        "admin": ("admin@smartlog.ai", "Admin@123"),
-        "analyst": ("analyst@smartlog.ai", "Analyst@123"),
-        "viewer": ("viewer@smartlog.ai", "Viewer@123"),
-    }
     result: dict[str, str] = {}
-
-    for role, (email, password) in accounts.items():
-        # Try login first
-        response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
-        if response.status_code == 200:
-            result[role] = response.json()["access_token"]
-            continue
-
-        # User doesn't exist; register them
-        register_response = client.post(
-            "/api/v1/auth/register",
-            json={"email": email, "password": password, "full_name": role.title() + " User"},
+    for role, account in TEST_ACCOUNTS.items():
+        response = client.post(
+            "/api/v1/auth/login",
+            json={"email": account["email"], "password": account["password"]},
         )
-        if register_response.status_code == 201:
-            # Now login
-            login_response = client.post(
-                "/api/v1/auth/login", json={"email": email, "password": password}
-            )
-            if login_response.status_code == 200:
-                result[role] = login_response.json()["access_token"]
-        else:
-            # If registration fails (e.g., duplicate), try login again
-            response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
-            if response.status_code == 200:
-                result[role] = response.json()["access_token"]
-
+        assert response.status_code == 200, response.text
+        result[role] = response.json()["access_token"]
     return result
 
 

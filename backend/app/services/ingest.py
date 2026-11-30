@@ -9,13 +9,48 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.avatar import avatar_color
 from app.db.models import Log, ModelRun, Prediction, System, utcnow
 from app.ml.preprocess import preprocess
 from app.realtime import emit
 
 
+#: ``systems.key`` is String(24); sources are bounded to fit.
+SYSTEM_KEY_MAX = 24
+
+
 def system_lookup(db: Session) -> dict[str, int]:
     return {row.key: row.id for row in db.execute(select(System)).scalars()}
+
+
+def ensure_system(db: Session, key: str | None, *, name: str | None = None) -> int | None:
+    """Return the id for ``key``, creating the system on first sight of a source."""
+    key = (key or "").strip()[:SYSTEM_KEY_MAX]
+    if not key:
+        return None
+    row = db.execute(select(System).where(System.key == key)).scalar_one_or_none()
+    if row is not None:
+        return row.id
+    row = System(key=key, name=(name or key).strip()[:60] or key, color=avatar_color(key))
+    db.add(row)
+    db.flush()
+    return row.id
+
+
+def resolve_system_id(
+    db: Session,
+    systems: dict[str, int],
+    system_key: str | None,
+    *,
+    name: str | None = None,
+) -> int | None:
+    """Cached lookup that falls back to creating the system from the source."""
+    key = (system_key or "").strip()[:SYSTEM_KEY_MAX]
+    if not key:
+        return None
+    if key not in systems:
+        systems[key] = ensure_system(db, key, name=name)  # type: ignore[assignment]
+    return systems[key]
 
 
 def active_model_run_id(db: Session) -> int | None:
@@ -37,17 +72,16 @@ def _build_log(
     *,
     raw_text: str,
     ts: datetime | None = None,
-    system_key: str | None = None,
+    system_id: int | None = None,
     service: str,
     host: str | None,
     level: str,
     source: str,
     upload_id: int | None = None,
-    systems: dict[str, int] | None = None,
 ) -> Log:
     return Log(
         ts=ts or utcnow(),
-        system_id=(systems or {}).get(system_key or ""),
+        system_id=system_id,
         service=service[:80],
         host=(host or None) and str(host)[:80],
         level=level,
@@ -126,18 +160,18 @@ def store_result(
     model_run_id: int | None = None,
     systems: dict[str, int] | None = None,
 ) -> tuple[Log, Prediction]:
-    systems = systems or system_lookup(db)
+    systems = systems if systems is not None else system_lookup(db)
+    system_id = resolve_system_id(db, systems, system_key)
     log = _build_log(
         result,
         raw_text=raw_text,
         ts=ts,
-        system_key=system_key,
+        system_id=system_id,
         service=service,
         host=host,
         level=level,
         source=source,
         upload_id=upload_id,
-        systems=systems,
     )
     db.add(log)
     db.flush()
@@ -205,6 +239,7 @@ def store_results_bulk(
     upload_id: int | None = None,
     systems: dict[str, int] | None = None,
     model_run_id: int | None = None,
+    system_name: str | None = None,
 ) -> list[tuple[Log, Prediction]]:
     """Persist a whole batch with two flushes instead of two per row.
 
@@ -213,7 +248,8 @@ def store_results_bulk(
     """
     if not results:
         return []
-    systems = systems or system_lookup(db)
+    systems = systems if systems is not None else system_lookup(db)
+    system_id = resolve_system_id(db, systems, system_key, name=system_name)
     run_id = model_run_id if model_run_id is not None else active_model_run_id(db)
     stamps = timestamps if timestamps is not None else [None] * len(results)
     logs = [
@@ -221,13 +257,12 @@ def store_results_bulk(
             result,
             raw_text=raw_text,
             ts=ts,
-            system_key=system_key,
+            system_id=system_id,
             service=service,
             host=host,
             level=level,
             source=source,
             upload_id=upload_id,
-            systems=systems,
         )
         for result, raw_text, level, ts in zip(results, raw_texts, levels, stamps)
     ]

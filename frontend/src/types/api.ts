@@ -224,33 +224,6 @@ export interface ChatAnswer {
   latency_ms: number
 }
 
-/* --------------------------------------------------------------------- demo */
-
-export type DemoStepStatus = 'pending' | 'running' | 'done' | 'failed' | 'stopped'
-
-export interface DemoStepState {
-  key: string
-  label: string
-  description: string
-  status: DemoStepStatus
-  detail: string
-}
-
-export interface DemoStatus {
-  running: boolean
-  stopped: boolean
-  error: string | null
-  started_at: string | null
-  finished_at: string | null
-  current: number
-  logs_written: number
-  alert_id: number | null
-  incident_id: number | null
-  unseen_category: string | null
-  steps: DemoStepState[]
-  delay_seconds: number
-}
-
 /* -------------------------------------------------------------------- admin */
 
 export interface AdminSetting {

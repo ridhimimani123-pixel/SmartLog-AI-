@@ -323,9 +323,9 @@ npm run dev
 
 Open http://localhost:5173.
 
-Demo login
+First admin
 
-On the login page click Click to fill (admin: admin@smartlog.ai / Admin@123), or Continue as demo viewer for read-only access. Analyst and viewer demo accounts are created by the seed script (backend/app/db/seed.py).
+No accounts are seeded and no default credentials are shipped. On first start, if both ADMIN_EMAIL and ADMIN_PASSWORD are set and the database has no users yet, exactly one admin is created from them. Otherwise nothing is created; set the two variables and restart to create the first admin.
 
 Optional LLM provider
 
