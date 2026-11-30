@@ -12,12 +12,17 @@ backend/.venv/
 !.env.example
 
 # Database & runtime data
+*.db
 backend/smartlog.db
 backend/smartlog.db-wal
 backend/smartlog.db-shm
 data/db/*.db
 data/uploads/*
 !data/uploads/.gitkeep
+
+# Python / venv
+.venv/
+backend/.venv/
 
 # ML caches
 .cache/

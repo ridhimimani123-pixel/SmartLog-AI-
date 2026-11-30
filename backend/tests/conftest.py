@@ -130,7 +130,7 @@ def api_app(tmp_path: Path, api_pipeline, project_root: Path):
     settings = Settings(
         database_url=f"sqlite:///{tmp_path / 'api.db'}",
         artifacts_dir=str(project_root / "artifacts"),
-        secret_key="test-secret-key",
+        secret_key="test-secret-key-with-32-chars-minimum!",
         environment="test",
         rate_limit_per_minute=0,
         seed_on_startup=True,

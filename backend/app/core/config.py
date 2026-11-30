@@ -6,13 +6,29 @@ any working directory (uvicorn with ``--app-dir backend``, pytest, scripts).
 
 from __future__ import annotations
 
+import os
+import warnings
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[3]
 DEFAULT_DB_PATH: Path = PROJECT_ROOT / "backend" / "smartlog.db"
+
+
+def _generate_secret_key() -> str:
+    """Generate a temporary secret key and emit one warning if SECRET_KEY is missing or too short."""
+    from secrets import token_urlsafe
+
+    key = token_urlsafe(48)
+    warnings.warn(
+        "SECRET_KEY not set or too short; generated a temporary key. "
+        "Sessions will be invalidated on restart.",
+        stacklevel=2,
+    )
+    return key
 
 
 class Settings(BaseSettings):
@@ -28,7 +44,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     api_prefix: str = "/api/v1"
 
-    secret_key: str = "dev-only-change-me-in-env"
+    secret_key: str = ""
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 60
     refresh_token_days: int = 7
@@ -52,6 +68,15 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
 
+    @field_validator("secret_key")
+    @classmethod
+    def _validate_secret_key(cls, v: str) -> str:
+        """Ensure secret_key is at least 32 characters; generate one in memory if not."""
+        if not v or len(v) < 32:
+            # Warning already emitted by _generate_secret_key; just return the generated key.
+            return _generate_secret_key()
+        return v
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
@@ -65,7 +90,6 @@ class Settings(BaseSettings):
         if not self.database_url.startswith("sqlite:///"):
             return None
         return Path(self.database_url.removeprefix("sqlite:///"))
-
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
