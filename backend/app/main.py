@@ -32,11 +32,6 @@ from app.db.seed import seed_database
 from app.realtime import bind_loop
 from app.realtime import configure as configure_realtime
 from app.realtime import sio
-from app.services.demo import DemoState
-from app.services.demo import stop as stop_demo
-from app.services.simulator import SimulatorState
-from app.services.simulator import status as simulator_status
-from app.services.simulator import stop as stop_simulator
 
 log = logging.getLogger("smartlog.api")
 
@@ -69,9 +64,7 @@ def create_app(settings: Settings | None = None, pipeline=None) -> socketio.ASGI
 
             app.state.pipeline = await run_in_threadpool(build_pipeline)
 
-        app.state.simulator = SimulatorState(interval=settings.simulator_interval_seconds)
         app.state.simulator_rng = random.Random(7)
-        app.state.demo = DemoState()
         app.state.rate_buckets = {}
         bind_loop(asyncio.get_running_loop())
         log.info(
@@ -85,10 +78,6 @@ def create_app(settings: Settings | None = None, pipeline=None) -> socketio.ASGI
         try:
             yield
         finally:
-            if app.state.simulator.running:
-                await stop_simulator(app)
-            if app.state.demo.running:
-                await stop_demo(app)
             engine.dispose()
             log.info("api stopped", extra={"event": "shutdown"})
 
@@ -106,8 +95,6 @@ def create_app(settings: Settings | None = None, pipeline=None) -> socketio.ASGI
     )
     app.state.settings = settings
     app.state.pipeline = None
-    app.state.simulator = SimulatorState(interval=settings.simulator_interval_seconds)
-    app.state.demo = DemoState()
     app.state.rate_buckets = {}
 
     app.add_middleware(
@@ -191,5 +178,4 @@ def create_app(settings: Settings | None = None, pipeline=None) -> socketio.ASGI
     socket_app.fastapi_app = app  # convenience for tests and introspection
     return socket_app
 
-
-app = create_app()
+app = create_app()

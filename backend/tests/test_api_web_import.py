@@ -411,6 +411,6 @@ def test_ingest_with_persist_writes_web_sourced_logs(monkeypatch, client, auth_h
 
     logs = client.get("/api/v1/logs", params={"size": 50}, headers=auth_headers["viewer"]).json()
     assert logs["total"] == before + 3
-    web_rows = [item for item in logs["items"] if item["source"] == "web"]
+    web_rows = [item for item in logs["items"] if item["source"] == "web_import"]
     assert len(web_rows) == 3
     assert all(item["service"] == "web-import" for item in web_rows)

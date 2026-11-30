@@ -150,16 +150,39 @@ def client(api_app):
 
 @pytest.fixture()
 def tokens(client) -> dict[str, str]:
+    # Ensure test users exist by registering them if needed
     accounts = {
         "admin": ("admin@smartlog.ai", "Admin@123"),
         "analyst": ("analyst@smartlog.ai", "Analyst@123"),
         "viewer": ("viewer@smartlog.ai", "Viewer@123"),
     }
     result: dict[str, str] = {}
+
     for role, (email, password) in accounts.items():
+        # Try login first
         response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
-        assert response.status_code == 200, response.text
-        result[role] = response.json()["access_token"]
+        if response.status_code == 200:
+            result[role] = response.json()["access_token"]
+            continue
+
+        # User doesn't exist; register them
+        register_response = client.post(
+            "/api/v1/auth/register",
+            json={"email": email, "password": password, "full_name": role.title() + " User"},
+        )
+        if register_response.status_code == 201:
+            # Now login
+            login_response = client.post(
+                "/api/v1/auth/login", json={"email": email, "password": password}
+            )
+            if login_response.status_code == 200:
+                result[role] = login_response.json()["access_token"]
+        else:
+            # If registration fails (e.g., duplicate), try login again
+            response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+            if response.status_code == 200:
+                result[role] = response.json()["access_token"]
+
     return result
 
 

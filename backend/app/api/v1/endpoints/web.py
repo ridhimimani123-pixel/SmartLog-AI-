@@ -48,7 +48,7 @@ from app.services.web_ingest import WebFetchError, fetch_and_extract
 router = APIRouter(prefix="/web", tags=["web"])
 log = logging.getLogger("smartlog.web")
 
-SOURCE = "web"
+SOURCE = "web_import"
 SERVICE = "web-import"
 DUPLICATE_WINDOW_MINUTES = 10
 

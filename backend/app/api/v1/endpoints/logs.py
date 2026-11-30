@@ -74,7 +74,7 @@ async def classify(
             service="playground",
             host=None,
             level=level,
-            source="manual",
+            source="api",
         )
         evaluate_rules(db, log, prediction)
         record_audit(

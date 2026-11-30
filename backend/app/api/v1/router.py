@@ -8,12 +8,10 @@ from app.api.v1.endpoints import (
     anomalies,
     auth,
     chat,
-    demo,
     incidents,
     logs,
     models,
     rules,
-    simulator,
     uploads,
     web,
 )
@@ -34,5 +32,3 @@ api_router.include_router(rules.alerts_router)
 api_router.include_router(rules.notifications_router)
 api_router.include_router(chat.router)
 api_router.include_router(admin.router)
-api_router.include_router(simulator.router)
-api_router.include_router(demo.router)
