@@ -26,6 +26,24 @@ router = APIRouter(prefix="/uploads", tags=["uploads"])
 LEVEL_PATTERN = re.compile(r"\b(INFO|WARN|WARNING|ERROR|CRITICAL|FATAL)\b", re.IGNORECASE)
 ALLOWED_SUFFIXES = (".log", ".txt", ".csv")
 
+LEVEL_COLUMNS = {"level", "severity", "loglevel", "log_level"}
+MESSAGE_COLUMNS = {"message", "content", "log", "text", "line"}
+HEADER_NAMES = {
+    "message",
+    "content",
+    "log",
+    "text",
+    "line",
+    "timestamp",
+    "time",
+    "ts",
+    "level",
+    "severity",
+    "loglevel",
+    "log_level",
+    "service",
+}
+
 
 def infer_level(text: str, default: str = "ERROR") -> str:
     """Return the first explicit level token, else ``default``.
@@ -41,31 +59,51 @@ def infer_level(text: str, default: str = "ERROR") -> str:
 
 
 def parse_lines(filename: str, content: str) -> list[str]:
-    if filename.lower().endswith(".csv"):
-        reader = csv.reader(io.StringIO(content))
-        lines: list[str] = []
-        header_names = {
-            "message",
-            "content",
-            "log",
-            "text",
-            "line",
-            "timestamp",
-            "time",
-            "ts",
-            "level",
-            "severity",
-            "service",
-        }
-        for row_index, row in enumerate(reader):
-            cells = [cell.strip() for cell in row if cell and cell.strip()]
-            if not cells:
-                continue
-            if row_index == 0 and any(cell.lower() in header_names for cell in cells):
-                continue
-            lines.append(max(cells, key=len))
-        return lines
-    return [line.strip() for line in content.splitlines() if line.strip()]
+    if not filename.lower().endswith(".csv"):
+        return [line.strip() for line in content.splitlines() if line.strip()]
+    reader = csv.reader(io.StringIO(content))
+    lines: list[str] = []
+    level_idx: int | None = None
+    message_idx: int | None = None
+    header_seen = False
+    for row_index, row in enumerate(reader):
+        cells = [cell.strip() for cell in row]
+        if not any(cells):
+            continue
+        # Detect a header row and remember which columns hold the level and the
+        # message. Without a recognised header we keep the historical behaviour
+        # (longest cell wins, level defaults to ERROR).
+        if row_index == 0 and any(
+            cell.lower() in HEADER_NAMES for cell in cells if cell
+        ):
+            header_seen = True
+            for i, cell in enumerate(cells):
+                name = cell.lower()
+                if name in LEVEL_COLUMNS and level_idx is None:
+                    level_idx = i
+                if name in MESSAGE_COLUMNS and message_idx is None:
+                    message_idx = i
+            continue
+        if message_idx is not None and message_idx < len(cells) and cells[message_idx]:
+            message = cells[message_idx]
+        else:
+            candidates = [(i, c) for i, c in enumerate(cells) if c and i != level_idx]
+            if not candidates:
+                candidates = [(i, c) for i, c in enumerate(cells) if c]
+            message = max(candidates, key=lambda pair: len(pair[1]))[1] if candidates else ""
+        if not message:
+            continue
+        level_val = ""
+        if level_idx is not None and level_idx < len(cells):
+            level_val = cells[level_idx]
+        if level_val:
+            # Prepend so infer_level() picks the CSV's level; the leading level
+            # tag is stripped during normalization, so classification text is
+            # unaffected.
+            lines.append(f"{level_val} {message}")
+        else:
+            lines.append(message)
+    return lines
 
 
 def _upload_payload(upload: Upload) -> dict:

@@ -387,8 +387,8 @@ export default function Dashboard() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         <KpiCard
           label="Logs classified"
-          value={overview.data?.total_logs ?? '—'}
-          hint={`(all time) · ${overview.data?.logs_in_window ?? 0} in window`}
+          value={overview.data?.logs_in_window ?? '—'}
+          hint={`(all time) · ${overview.data?.total_logs ?? 0} total`}
           series={timeseries.data?.points.map((p) => p.count) ?? []}
           icon={<Activity className="size-4" />}
           tone="brand"

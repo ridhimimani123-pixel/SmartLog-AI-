@@ -29,6 +29,15 @@ def test_start_status_stop(client, auth_headers) -> None:
     assert logs.json()["total"] >= 1
 
 
+def test_simulator_stopped_after_startup(client, auth_headers) -> None:
+    status = client.get("/api/v1/simulator/status", headers=auth_headers["viewer"])
+    assert status.status_code == 200
+    body = status.json()
+    assert body["running"] is False
+    assert body["emitted"] == 0
+    assert body["ticks"] == 0
+
+
 def test_viewer_cannot_control_simulator(client, auth_headers) -> None:
     assert client.post("/api/v1/simulator/start", headers=auth_headers["viewer"]).status_code == 403
     assert client.post("/api/v1/simulator/stop", headers=auth_headers["viewer"]).status_code == 403

@@ -87,6 +87,22 @@ def test_csv_and_log_uploads_appear_in_upload_list(client, auth_headers) -> None
     assert log_id in listed_ids
 
 
+def test_csv_level_column_drives_severity(client, auth_headers) -> None:
+    csv_body = "level,message\nINFO,User login successful\nERROR,User login successful\n"
+    response = client.post(
+        "/api/v1/uploads",
+        files={"file": ("levels.csv", csv_body, "text/csv")},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 201, response.text
+    results = client.get(
+        f"/api/v1/uploads/{response.json()['id']}/results", headers=auth_headers["viewer"]
+    ).json()
+    severities = [item["severity"] for item in results["items"]]
+    assert severities[0] != "High"
+    assert severities[1] == "High"
+
+
 def test_upload_rejects_unsupported_extension(client, auth_headers) -> None:
     response = client.post(
         "/api/v1/uploads",
