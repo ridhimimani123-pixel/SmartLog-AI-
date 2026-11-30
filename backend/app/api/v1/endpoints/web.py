@@ -295,7 +295,12 @@ def ingest(
         stage = time.perf_counter()
         try:
             created = correlate_recent(
-                db, pipeline, since_minutes=15, min_logs=4, batch_id=batch.id
+                db,
+                pipeline,
+                since_minutes=15,
+                min_logs=4,
+                batch_id=batch.id,
+                origin="web-import",
             )
             db.commit()
             incidents = [

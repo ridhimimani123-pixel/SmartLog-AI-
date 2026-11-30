@@ -149,8 +149,9 @@ export default function WebImport() {
         return next
       })
       if (persist) {
-        void queryClient.invalidateQueries({ queryKey: ['incidents'] })
-        void queryClient.invalidateQueries({ queryKey: ['logs'] })
+        // The dashboard and incident list cache their own query keys, so refresh
+        // every cached view after the import instead of guessing key prefixes.
+        void queryClient.invalidateQueries()
       }
     } catch (error) {
       setIngest(null)

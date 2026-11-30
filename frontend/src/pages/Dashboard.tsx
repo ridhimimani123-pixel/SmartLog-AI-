@@ -164,6 +164,7 @@ interface IncidentListItem {
   status: string
   log_count: number
   window_start: string
+  created_at: string
 }
 
 interface IncidentListResponse {
@@ -197,7 +198,7 @@ function formatHourLabel(bucket: string): string {
 function bucketIncidents(items: IncidentListItem[]): { bucket: string; count: number }[] {
   const map = new Map<string, number>()
   for (const item of items) {
-    const d = parseApiDate(item.window_start)
+    const d = parseApiDate(item.created_at)
     if (Number.isNaN(d.getTime())) continue
     // getHours() reads the viewer's local hour, matching the axis labels.
     const key = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()).toISOString()
@@ -222,9 +223,9 @@ export default function Dashboard() {
   const heatmap = useAnalytics<HeatmapResponse>('/analytics/heatmap', {
     days: hours <= 24 ? 1 : hours <= 168 ? 7 : 30,
   })
-  const categories = useAnalytics<CategoriesResponse>('/analytics/categories', { hours: Math.max(hours, 168) })
-  const severity = useAnalytics<SeverityResponse>('/analytics/severity', { hours: Math.max(hours, 168) })
-  const pipeline = useAnalytics<PipelineResponse>('/analytics/pipeline-stages', { hours: Math.max(hours, 168) })
+  const categories = useAnalytics<CategoriesResponse>('/analytics/categories', { hours })
+  const severity = useAnalytics<SeverityResponse>('/analytics/severity', { hours })
+  const pipeline = useAnalytics<PipelineResponse>('/analytics/pipeline-stages', { hours })
   const latency = useAnalytics<LatencyResponse>('/analytics/latency', { limit: 5000 })
   const incidents = useAnalytics<IncidentListResponse>('/incidents', { page: 1, size: 200 })
   // Ask for a single row and read `total`, so the card is not limited by the
@@ -248,7 +249,13 @@ export default function Dashboard() {
     return Math.round(((o.bands.medium + o.bands.low) / o.total_predictions) * 100)
   }, [overview.data])
 
-  const incidentSeries = useMemo(() => bucketIncidents(incidents.data?.items ?? []), [incidents.data])
+  const incidentSeries = useMemo(() => {
+    const since = Date.now() - hours * 3_600_000
+    const inRange = (incidents.data?.items ?? []).filter(
+      (incident) => parseApiDate(incident.created_at).getTime() >= since,
+    )
+    return bucketIncidents(inRange)
+  }, [incidents.data, hours])
 
   const heatmapCells = useMemo(() => {
     const cells = heatmap.data?.cells ?? []
@@ -317,9 +324,11 @@ export default function Dashboard() {
         <div>
           <p className="text-[11px] font-semibold tracking-[0.18em] text-brand uppercase">Operations</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-fg sm:text-3xl">Dashboard</h1>
-          <p className="mt-2 text-sm text-muted">
+          <p className="mt-2 max-w-3xl text-sm text-muted">
             Live classification volume, incident pressure and pipeline health — all from{' '}
             <code className="rounded bg-panel px-1 py-0.5 font-mono text-[11px] text-brand">/api/v1/analytics</code>.
+            Range filters count when logs were classified; incidents keep the timestamps parsed from
+            their log lines.
           </p>
         </div>
 
@@ -390,7 +399,7 @@ export default function Dashboard() {
         <KpiCard
           label="Logs classified"
           value={overview.data?.logs_in_window ?? '—'}
-          hint={`(last ${rangeLabel}) · ${overview.data?.total_logs ?? 0} all time`}
+          hint={`(last ${rangeLabel}, by ingest time) · ${overview.data?.total_logs ?? 0} all time`}
           series={timeseries.data?.points.map((p) => p.count) ?? []}
           icon={<Activity className="size-4" />}
           tone="brand"
@@ -415,7 +424,7 @@ export default function Dashboard() {
         <KpiCard
           label="Unknown anomalies"
           value={unknownAnomalies}
-          hint="(last 7 days) · abstained / novel"
+          hint={`(last ${rangeLabel}) · abstained / novel`}
           icon={<Cpu className="size-4" />}
           tone="violet"
           loading={categories.isLoading}
@@ -423,7 +432,7 @@ export default function Dashboard() {
         <KpiCard
           label="Medium + Low share"
           value={`${mediumLowShare}%`}
-          hint="(all time) · needs review or escalated"
+          hint={`(last ${rangeLabel}) · needs review or escalated`}
           icon={<Layers className="size-4" />}
           tone="amber"
           loading={overview.isLoading}
@@ -441,7 +450,7 @@ export default function Dashboard() {
       {/* Charts row 1 */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Log volume over time" subtitle="Hourly buckets from /analytics/timeseries" />
+          <CardHeader title="Classification volume over time" subtitle="Hourly buckets by ingest time from /analytics/timeseries" />
           <CardBody>
             {timeseries.isLoading ? (
               <Skeleton className="h-64" />
@@ -470,7 +479,7 @@ export default function Dashboard() {
         </Card>
 
         <Card>
-          <CardHeader title="Incidents over time" subtitle="Bucketed by incident window_start" />
+          <CardHeader title="Incidents over time" subtitle="New incidents by creation time" />
           <CardBody>
             {incidents.isLoading ? (
               <Skeleton className="h-64" />
@@ -496,7 +505,7 @@ export default function Dashboard() {
       {/* Charts row 2 */}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
-          <CardHeader title="Category distribution" subtitle="Last 7 days" />
+          <CardHeader title="Category distribution" subtitle={`Last ${rangeLabel}`} />
           <CardBody>
             {categories.isLoading ? (
               <Skeleton className="h-64" />
@@ -534,7 +543,7 @@ export default function Dashboard() {
         </Card>
 
         <Card>
-          <CardHeader title="Severity breakdown" subtitle="Last 7 days" />
+          <CardHeader title="Severity breakdown" subtitle={`Last ${rangeLabel}`} />
           <CardBody>
             {severity.isLoading ? (
               <Skeleton className="h-64" />
@@ -561,7 +570,10 @@ export default function Dashboard() {
         </Card>
 
         <Card>
-          <CardHeader title="Pipeline stage usage" subtitle="Which stage produced the final label" />
+          <CardHeader
+            title="Pipeline stage usage"
+            subtitle={`Which stage produced the final label · last ${rangeLabel}`}
+          />
           <CardBody>
             {pipeline.isLoading ? (
               <Skeleton className="h-64" />
@@ -592,7 +604,7 @@ export default function Dashboard() {
       <Card>
         <CardHeader
           title="Source × hour heatmap"
-          subtitle="Log volume by system and hour of day (last window, local time)"
+          subtitle={`Logs by system and ingestion hour (last ${rangeLabel}, local time)`}
           action={
             <span className="text-[11px] text-muted">
               {heatmap.data ? `${heatmap.data.cells.length} cells` : ''}

@@ -239,6 +239,7 @@ def correlate_recent(
     max_groups: int = 10,
     provider=None,
     batch_id: int | None = None,
+    origin: str = "correlation",
 ) -> list[Incident]:
     """Group unassigned logs by category/service on their own timestamps.
 
@@ -319,6 +320,7 @@ def correlate_recent(
                 logs=logs,
                 predictions=predictions,
                 services=services,
+                origin=origin,
                 provider=provider,
             )
         )

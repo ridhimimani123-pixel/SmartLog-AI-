@@ -341,6 +341,60 @@ def test_incident_uses_line_timestamps_and_repeat_bursts_merge(monkeypatch, clie
     assert login[0]["window_end"].startswith("2026-06-14T15:25:01")
 
 
+def test_historical_import_counts_on_dashboard_and_keeps_event_time(
+    monkeypatch, client, auth_headers
+) -> None:
+    """The dashboard window follows classification time, not the parsed log date.
+
+    Imported lines keep their real timestamps (so incident windows stay June),
+    but the dashboard must show the work the import just did in the 1h window.
+    """
+    _install(monkeypatch, {"/old-burst.log": _text_route(_sshd_burst(16, 5) + "\n")})
+    url = "http://93.184.216.34/old-burst.log"
+    before = client.get(
+        "/api/v1/analytics/overview", params={"hours": 1}, headers=auth_headers["viewer"]
+    ).json()
+
+    response = client.post(
+        "/api/v1/web/ingest",
+        json={"url": url, "persist": True},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["persisted"] is True
+    assert len(body["incidents"]) == 1
+
+    incident = client.get(
+        f"/api/v1/incidents/{body['incidents'][0]['id']}", headers=auth_headers["viewer"]
+    ).json()
+    assert incident["origin"] == "web-import"
+    # Event time is preserved from the line, not replaced with the import time.
+    assert incident["window_start"].startswith("2026-06-14T15:16:01")
+
+    after = client.get(
+        "/api/v1/analytics/overview", params={"hours": 1}, headers=auth_headers["viewer"]
+    ).json()
+    assert after["logs_in_window"] == before["logs_in_window"] + 5
+    assert after["total_logs"] == before["total_logs"] + 5
+
+    categories = client.get(
+        "/api/v1/analytics/categories", params={"hours": 1}, headers=auth_headers["viewer"]
+    ).json()["items"]
+    login = next(item for item in categories if item["category"] == "login_failure")
+    assert login["count"] == 5
+
+    points = client.get(
+        "/api/v1/analytics/timeseries", params={"hours": 1}, headers=auth_headers["viewer"]
+    ).json()["points"]
+    assert sum(point["count"] for point in points) == after["logs_in_window"]
+
+    latest = client.get(
+        "/api/v1/logs", params={"size": 5}, headers=auth_headers["viewer"]
+    ).json()["items"]
+    assert latest[0]["ts"].startswith("2026-06-14T15:")
+
+
 def test_ingest_with_persist_writes_web_sourced_logs(monkeypatch, client, auth_headers) -> None:
     _install(monkeypatch, {"/logs.txt": _text_route(FIXTURES.joinpath("sample.txt").read_text())})
     before = client.get("/api/v1/logs", headers=auth_headers["viewer"]).json()["total"]

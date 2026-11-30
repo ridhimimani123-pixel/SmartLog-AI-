@@ -21,19 +21,36 @@ def overview(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ) -> dict:
+    """Activity in the last ``hours``, by classification time.
+
+    ``Log.ts`` is the timestamp parsed out of the log line, which is often months
+    or years before the import. The dashboard reports how much work the system
+    did in the selected range, so window filters use ``Log.created_at`` (when the
+    line was classified). Event timestamps stay on the log and drive incident
+    windows, so historical data is never rewritten to "now".
+    """
     since = utcnow() - timedelta(hours=hours)
     total_logs = int(db.execute(select(func.count(Log.id))).scalar_one())
-    window_logs = int(
-        db.execute(select(func.count(Log.id)).where(Log.ts >= since)).scalar_one()
-    )
-    avg_confidence = db.execute(select(func.avg(Prediction.confidence))).scalar_one() or 0.0
-    abstained = int(
-        db.execute(select(func.count(Prediction.id)).where(Prediction.abstained.is_(True))).scalar_one()
-    )
+    window = Log.created_at >= since
+    window_logs = int(db.execute(select(func.count(Log.id)).where(window)).scalar_one())
+    confidence_row = db.execute(
+        select(
+            func.avg(Prediction.confidence),
+            func.count(Prediction.id),
+            func.sum(case((Prediction.abstained.is_(True), 1), else_=0)),
+        )
+        .join(Log, Prediction.log_id == Log.id)
+        .where(window)
+    ).one()
+    window_predictions = int(confidence_row[1] or 0)
+    window_abstained = int(confidence_row[2] or 0)
     bands = {
         band: int(count)
         for band, count in db.execute(
-            select(Prediction.band, func.count(Prediction.id)).group_by(Prediction.band)
+            select(Prediction.band, func.count(Prediction.id))
+            .join(Log, Prediction.log_id == Log.id)
+            .where(window)
+            .group_by(Prediction.band)
         ).all()
     }
     incidents_total = int(db.execute(select(func.count(Incident.id))).scalar_one())
@@ -45,6 +62,8 @@ def overview(
     )
     categories = db.execute(
         select(Prediction.category, func.count(Prediction.id))
+        .join(Log, Prediction.log_id == Log.id)
+        .where(window)
         .group_by(Prediction.category)
         .order_by(func.count(Prediction.id).desc())
     ).all()
@@ -52,13 +71,15 @@ def overview(
         "window_hours": hours,
         "total_logs": total_logs,
         "logs_in_window": window_logs,
-        "avg_confidence": round(float(avg_confidence), 2),
-        "abstain_rate": round(abstained / total_logs, 4) if total_logs else 0.0,
+        "avg_confidence": round(float(confidence_row[0] or 0.0), 2),
+        "abstain_rate": round(window_abstained / window_predictions, 4)
+        if window_predictions
+        else 0.0,
         "bands": {band: bands.get(band, 0) for band in ("high", "medium", "low")},
         "incidents_total": incidents_total,
         "incidents_open": incidents_open,
         "alerts_open": alerts_open,
-        "total_predictions": total_logs,
+        "total_predictions": window_predictions,
         "categories": {category: int(count) for category, count in categories},
     }
 
@@ -70,7 +91,7 @@ def timeseries(
     _: User = Depends(get_current_user),
 ) -> dict:
     since = utcnow() - timedelta(hours=hours)
-    bucket = func.strftime("%Y-%m-%dT%H:00:00", Log.ts)
+    bucket = func.strftime("%Y-%m-%dT%H:00:00", Log.created_at)
     rows = db.execute(
         select(
             bucket.label("bucket"),
@@ -79,7 +100,7 @@ def timeseries(
             func.sum(case((Prediction.severity == "Critical", 1), else_=0)),
         )
         .join(Prediction, Prediction.log_id == Log.id)
-        .where(Log.ts >= since)
+        .where(Log.created_at >= since)
         .group_by("bucket")
         .order_by("bucket")
     ).all()
@@ -104,11 +125,11 @@ def heatmap(
     _: User = Depends(get_current_user),
 ) -> dict:
     since = utcnow() - timedelta(days=days)
-    hour = func.strftime("%H", Log.ts)
+    hour = func.strftime("%H", Log.created_at)
     rows = db.execute(
         select(System.key, hour.label("hour"), func.count(Log.id))
         .join(System, Log.system_id == System.id)
-        .where(Log.ts >= since)
+        .where(Log.created_at >= since)
         .group_by(System.key, "hour")
         .order_by(System.key, "hour")
     ).all()
@@ -127,34 +148,8 @@ def daily_report(
     category_payload = categories(hours=hours, db=db, _=user)
     severity_payload = severity(hours=hours, db=db, _=user)
 
-    # The overview endpoint aggregates predictions over all time. The daily report
-    # claims a window, so recompute confidence, abstain and band figures for it.
-    window_row = db.execute(
-        select(
-            func.avg(Prediction.confidence),
-            func.count(Prediction.id),
-            func.sum(case((Prediction.abstained.is_(True), 1), else_=0)),
-        )
-        .join(Log, Prediction.log_id == Log.id)
-        .where(Log.ts >= since)
-    ).one()
-    window_predictions = int(window_row[1] or 0)
-    window_abstained = int(window_row[2] or 0)
-    window_bands = {band: 0 for band in ("high", "medium", "low")}
-    for band, count in db.execute(
-        select(Prediction.band, func.count(Prediction.id))
-        .join(Log, Prediction.log_id == Log.id)
-        .where(Log.ts >= since)
-        .group_by(Prediction.band)
-    ).all():
-        window_bands[band] = int(count)
-    overview_payload = {
-        **overview_payload,
-        "avg_confidence": round(float(window_row[0] or 0.0), 2),
-        "abstain_rate": round(window_abstained / window_predictions, 4) if window_predictions else 0.0,
-        "bands": window_bands,
-    }
-
+    # The overview already scopes confidence, abstain and bands to this window by
+    # classification time, so the report and the dashboard read the same numbers.
     incidents_in_window = int(
         db.execute(
             select(func.count(Incident.id)).where(Incident.created_at >= since)
@@ -206,7 +201,7 @@ def categories(
             func.sum(case((Prediction.abstained.is_(True), 1), else_=0)),
         )
         .join(Log, Prediction.log_id == Log.id)
-        .where(Log.ts >= since)
+        .where(Log.created_at >= since)
         .group_by(Prediction.category)
         .order_by(func.count(Prediction.id).desc())
     ).all()
@@ -234,7 +229,7 @@ def severity(
     rows = db.execute(
         select(Prediction.severity, func.count(Prediction.id))
         .join(Log, Prediction.log_id == Log.id)
-        .where(Log.ts >= since)
+        .where(Log.created_at >= since)
         .group_by(Prediction.severity)
     ).all()
     counts = {severity_name: int(count) for severity_name, count in rows}
@@ -257,7 +252,7 @@ def pipeline_stages(
     rows = db.execute(
         select(Prediction.stage_used, func.count(Prediction.id))
         .join(Log, Prediction.log_id == Log.id)
-        .where(Log.ts >= since)
+        .where(Log.created_at >= since)
         .group_by(Prediction.stage_used)
     ).all()
     counts = {stage: int(count) for stage, count in rows}

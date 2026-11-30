@@ -231,7 +231,14 @@ def _process(app, upload_id: int, lines: list[str]) -> None:
         session.commit()
 
         stage = time.perf_counter()
-        correlate_recent(session, app.state.pipeline, since_minutes=15, min_logs=4, batch_id=upload.id)
+        correlate_recent(
+            session,
+            app.state.pipeline,
+            since_minutes=15,
+            min_logs=4,
+            batch_id=upload.id,
+            origin="upload",
+        )
         session.commit()
         timings["correlate_ms"] = (time.perf_counter() - stage) * 1000
         timings["total_ms"] = (time.perf_counter() - started) * 1000
