@@ -119,15 +119,14 @@ export default function LiveMonitor() {
   const loadLogs = useCallback(async () => {
     if (pausedRef.current) return
     try {
+      // Arrival order: the server returns the newest ingests first.
       const { data } = await api.get<LogListResponse>('/logs', {
-        params: { page: 1, size: 50 },
+        params: { page: 1, size: 50, order: 'ingested' },
       })
       const items = data.items ?? []
       setLogs((previous) => {
         const merged = mergeById(previous, items, (item) => item.id)
-        return merged
-          .sort((a, b) => parseApiDate(b.ts).getTime() - parseApiDate(a.ts).getTime())
-          .slice(0, MAX_ROWS)
+        return merged.slice(0, MAX_ROWS)
       })
     } catch {
       /* a failed poll keeps the last known log stream */

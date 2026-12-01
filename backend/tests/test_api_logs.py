@@ -50,6 +50,50 @@ def test_classify_does_not_persist_when_disabled(client, auth_headers) -> None:
     assert response.json()["log_id"] is None
 
 
+def test_log_list_can_follow_arrival_order(client, auth_headers) -> None:
+    # Delivered in a different order than their own timestamps, which is what a
+    # replayed or batched file looks like.
+    lines = [
+        "2026-01-02T00:00:00Z ERROR arrival order marker bravo",
+        "2026-01-03T00:00:00Z ERROR arrival order marker charlie",
+        "2026-01-01T00:00:00Z ERROR arrival order marker alpha",
+    ]
+    response = client.post(
+        "/api/v1/ingest",
+        json={"system": "order-test", "lines": lines},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["stored"] == len(lines)
+
+    default = client.get(
+        "/api/v1/logs",
+        params={"system": "order-test", "size": 10},
+        headers=auth_headers["viewer"],
+    ).json()["items"]
+    # Default sorting is unchanged: newest event time first.
+    assert [item["raw_text"].rsplit(" ", 1)[-1] for item in default] == [
+        "charlie",
+        "bravo",
+        "alpha",
+    ]
+
+    ingested = client.get(
+        "/api/v1/logs",
+        params={"system": "order-test", "size": 10, "order": "ingested"},
+        headers=auth_headers["viewer"],
+    ).json()["items"]
+    # Arrival order: the last line written comes first.
+    assert [item["raw_text"].rsplit(" ", 1)[-1] for item in ingested] == [
+        "alpha",
+        "charlie",
+        "bravo",
+    ]
+    assert [item["id"] for item in ingested] == sorted(
+        (item["id"] for item in ingested), reverse=True
+    )
+
+
 def test_list_and_detail(client, auth_headers) -> None:
     created = client.post(
         "/api/v1/logs/classify",

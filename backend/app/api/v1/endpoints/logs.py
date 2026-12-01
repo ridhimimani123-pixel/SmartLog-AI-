@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
@@ -109,6 +110,7 @@ def list_logs(
     q: str | None = None,
     start: datetime | None = None,
     end: datetime | None = None,
+    order: Literal["ingested"] | None = None,
     page: int = Query(1, ge=1),
     size: int = Query(25, ge=1, le=200),
     db: Session = Depends(get_db),
@@ -145,9 +147,14 @@ def list_logs(
         count_query = count_query.where(condition)
 
     total = int(db.execute(count_query).scalar_one())
-    rows = db.execute(
-        query.order_by(Log.ts.desc()).offset((page - 1) * size).limit(size)
-    ).all()
+    # ``order=ingested`` follows arrival order (the row insert order), which is
+    # what the live monitor shows; the default stays the event-time order so
+    # replayed files are read chronologically.
+    if order == "ingested":
+        query = query.order_by(Log.created_at.desc(), Log.id.desc())
+    else:
+        query = query.order_by(Log.ts.desc())
+    rows = db.execute(query.offset((page - 1) * size).limit(size)).all()
     items = [
         LogOut(
             id=log.id,
