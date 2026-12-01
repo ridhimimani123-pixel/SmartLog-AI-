@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 5_000_000
     max_upload_rows: int = 5_000
 
+    # Shared secret for the X-API-Key path of POST /api/v1/ingest. Empty disables it.
+    ingest_api_key: str = ""
+
     llm_provider: str = "none"
     llm_api_key: str | None = None
     llm_base_url: str = "https://api.openai.com/v1"

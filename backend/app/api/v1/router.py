@@ -8,6 +8,7 @@ from app.api.v1.endpoints import (
     anomalies,
     auth,
     chat,
+    ingest,
     incidents,
     logs,
     models,
@@ -22,6 +23,7 @@ api_router.include_router(auth.users_router)
 api_router.include_router(logs.router)
 api_router.include_router(uploads.router)
 api_router.include_router(web.router)
+api_router.include_router(ingest.router)
 api_router.include_router(incidents.router)
 api_router.include_router(incidents.feedback_router)
 api_router.include_router(analytics.router)
