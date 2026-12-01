@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from app.core.constants import UNKNOWN_CATEGORY
+from app.core.constants import ABSTAIN_PROBABILITY, UNKNOWN_CATEGORY
 from app.ml.pipeline import HybridPipeline, LLMSuggestion
 
 
@@ -21,13 +21,14 @@ class _StubLLM:
 
 
 def test_level_fallback_returns_full_result(tiny_pipeline: HybridPipeline) -> None:
-    result = tiny_pipeline.classify("uafault common service log line gamma", level="INFO")
-    # No rule matched, so the declared level decides the bucket (not the model).
+    result = tiny_pipeline.classify("routine housekeeping finished", level="INFO")
+    # No rule matched and the model is unsure, so the declared level decides.
+    assert result.probability < ABSTAIN_PROBABILITY
     assert result.category == "Normal"
     assert result.stage_used == "level"
     assert 0.0 <= result.confidence <= 100.0
     assert len(result.top3) == 3
-    assert result.top3[0]["category"] == "user_action"
+    assert result.top3[0]["category"] == "workflow_error"
     assert result.severity in {"Low", "Medium", "High", "Critical"}
     assert [trace.stage for trace in result.trail][:3] == ["stage0", "stage1", "stage2"]
     assert result.similar, "kNN evidence should be attached"
@@ -40,6 +41,31 @@ def test_rule_short_circuits_with_model_agreement(tiny_pipeline: HybridPipeline)
     assert result.rule["rule_id"] == "db-deadlock"
     assert result.category == "database_error"
     assert result.stage_used == "rule"
+
+
+def test_confident_model_is_used_before_the_level(tiny_pipeline: HybridPipeline) -> None:
+    result = tiny_pipeline.classify("apifault upstream common service log line alpha", level="INFO")
+    assert result.probability >= ABSTAIN_PROBABILITY
+    assert result.stage_used == "model"
+    assert result.category == "api_failure"
+    assert result.rule is None
+    # Severity is unchanged: the model may name the category, but an INFO line
+    # is still never Medium or higher.
+    assert result.severity == "Low"
+
+
+def test_low_confidence_model_falls_back_to_the_level(tiny_pipeline: HybridPipeline) -> None:
+    result = tiny_pipeline.classify("routine housekeeping finished", level="WARN")
+    assert result.probability < ABSTAIN_PROBABILITY
+    assert result.stage_used == "level"
+    assert result.category == "Warning"
+
+
+def test_low_confidence_model_without_a_level_abstains(tiny_pipeline: HybridPipeline) -> None:
+    result = tiny_pipeline.classify("unfamiliar subsystem chatter")
+    assert result.probability < ABSTAIN_PROBABILITY
+    assert result.stage_used == "abstain"
+    assert result.category == UNKNOWN_CATEGORY
 
 
 def test_unfamiliar_log_abstains(tiny_pipeline: HybridPipeline) -> None:

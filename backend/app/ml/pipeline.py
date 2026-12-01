@@ -21,6 +21,7 @@ from typing import Any, Protocol, Sequence
 import numpy as np
 
 from app.core.constants import (
+    ABSTAIN_PROBABILITY,
     LEVEL_FALLBACK_CATEGORY,
     LLM_MAX_BAND,
     SEVERITY_RANK,
@@ -350,11 +351,29 @@ class HybridPipeline:
             breakdown = _with_score(breakdown, max(breakdown.score, RULE_CONFIDENCE_FLOOR))
 
         if not rule_applied:
-            # The line's own level decides the bucket. This is what keeps real
-            # syslog/Apache/OpenStack files out of the abstain bucket, and it is
-            # deliberately generic: no dataset-specific phrases are involved.
             fallback = LEVEL_FALLBACK_CATEGORY.get((level or "").upper())
-            if fallback is not None:
+            if breakdown.probability >= ABSTAIN_PROBABILITY:
+                # A model that clears its own abstain probability is a real
+                # answer, so it outranks the declared level. The level only
+                # decides when the model cannot speak for itself.
+                category = predicted_category
+                category_index = predicted_index
+                stage_used = "model"
+                trail.append(
+                    StageTrace(
+                        "stage2",
+                        "Model decision",
+                        "used",
+                        f"no rule matched; model probability "
+                        f"{breakdown.probability:.3f} >= {ABSTAIN_PROBABILITY:.2f}",
+                        0.0,
+                    )
+                )
+            elif fallback is not None:
+                # The line's own level decides the bucket when the model cannot.
+                # This is what keeps real syslog/Apache/OpenStack files out of the
+                # abstain bucket, and it is deliberately generic: no
+                # dataset-specific phrases are involved.
                 category = fallback
                 category_index = -1
                 stage_used = "level"
@@ -369,9 +388,9 @@ class HybridPipeline:
                     )
                 )
             else:
-                # No rule and no declared level: the honest answer is Unknown
-                # Anomaly. The model's guess is only a candidate for the LLM
-                # stage, never an answer on its own.
+                # No rule, no confident model and no declared level: the honest
+                # answer is Unknown Anomaly. The model's guess is only a candidate
+                # for the LLM stage, never an answer on its own.
                 stage_used = "abstain"
                 category = UNKNOWN_CATEGORY
                 category_index = -1
@@ -381,7 +400,9 @@ class HybridPipeline:
                         "stage2",
                         "Abstain gate",
                         "abstained",
-                        "no rule matched and the line declares no level",
+                        "no rule matched, the model is below the abstain "
+                        f"probability ({ABSTAIN_PROBABILITY:.2f}) and the line "
+                        "declares no level",
                         0.0,
                     )
                 )

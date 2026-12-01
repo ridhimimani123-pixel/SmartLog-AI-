@@ -101,7 +101,7 @@ def test_debug_without_a_rule_is_normal(tiny_pipeline: HybridPipeline) -> None:
 def test_level_fallback_categories(
     tiny_pipeline: HybridPipeline, level: str, category: str, severity: str
 ) -> None:
-    result = tiny_pipeline.classify("unrecognised subsystem message", level=level)
+    result = tiny_pipeline.classify("unfamiliar subsystem chatter", level=level)
     assert result.category == category
     allowed = set(severity.split("/"))
     assert result.severity in allowed
@@ -109,7 +109,7 @@ def test_level_fallback_categories(
 
 
 def test_unknown_anomaly_requires_no_level_and_no_rule(tiny_pipeline: HybridPipeline) -> None:
-    result = tiny_pipeline.classify("unrecognised subsystem message")
+    result = tiny_pipeline.classify("unfamiliar subsystem chatter")
     assert result.category == "unknown_anomaly"
     assert result.abstained is True
 
