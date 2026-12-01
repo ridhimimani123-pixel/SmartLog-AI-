@@ -99,12 +99,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     high_confidence = 0
     disagreements = 0
     unknown = 0
+    errors = 0
 
     for level, result in zip(levels, results):
         if result is None:
-            categories["Unknown Anomaly"] += 1
-            severities["Medium"] += 1
-            unknown += 1
+            # A classification failure is not a prediction. Counting it as
+            # Unknown Anomaly would silently turn a broken run into plausible
+            # statistics, so it is reported separately.
+            errors += 1
             continue
         categories[result.category] += 1
         severities[result.severity] += 1
@@ -119,10 +121,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     total = len(lines)
     average_confidence = sum(confidences) / len(confidences) if confidences else 0.0
 
+    if errors == total:
+        print(
+            f"ERROR: classification failed for all {total} lines. The pipeline could not be "
+            "run (check that the model artifacts and the embedding backend are available).",
+            file=sys.stderr,
+        )
+        return 1
+
     print(f"File: {path}")
     print(f"Label: {args.label}")
     print(f"Total lines: {total}")
     print(f"Distinct templates: {templates}")
+    if errors:
+        print(f"Classification errors: {errors} ({_share(errors, total).strip()})")
     _print_counter("Categories", categories, total)
     _print_counter("Severities", severities, total)
     print(f"\nUnknown Anomaly: {unknown} ({_share(unknown, total).strip()})")
@@ -148,7 +160,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if index > SAMPLE_ROWS:
                 break
             if result is None:
-                writer.writerow([index, level or "", "Unknown Anomaly", "Medium", 0.0, "low", "error", line])
+                writer.writerow([index, level or "", "", "", 0.0, "", "error", line])
                 continue
             writer.writerow(
                 [
