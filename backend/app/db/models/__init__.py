@@ -109,7 +109,8 @@ class Log(Base):
     system_id: Mapped[int | None] = mapped_column(ForeignKey("systems.id"))
     service: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     host: Mapped[str | None] = mapped_column(String(80))
-    level: Mapped[str] = mapped_column(String(10), nullable=False, index=True)
+    # ``None`` means the line declared no level at all; never defaulted to INFO.
+    level: Mapped[str | None] = mapped_column(String(10), index=True)
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
     normalized_text: Mapped[str] = mapped_column(Text, nullable=False)
     masked: Mapped[str] = mapped_column(Text, nullable=False, default="{}")

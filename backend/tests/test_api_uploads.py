@@ -48,7 +48,7 @@ def test_csv_upload_uses_longest_cell(client, auth_headers) -> None:
     assert response.json()["rows_ok"] == 1
 
 
-def test_line_without_level_stays_error_in_upload(client, auth_headers) -> None:
+def test_line_without_level_is_stored_as_none_in_upload(client, auth_headers) -> None:
     response = client.post(
         "/api/v1/uploads",
         files={"file": ("plain.log", "user session opened for user alice\n", "text/plain")},
@@ -58,7 +58,8 @@ def test_line_without_level_stays_error_in_upload(client, auth_headers) -> None:
     results = client.get(
         f"/api/v1/uploads/{response.json()['id']}/results", headers=auth_headers["viewer"]
     ).json()
-    assert results["items"][0]["level"] == "ERROR"
+    # A line with no level stores None; it is never defaulted to ERROR/INFO.
+    assert results["items"][0]["level"] is None
 
 
 def test_csv_and_log_uploads_appear_in_upload_list(client, auth_headers) -> None:

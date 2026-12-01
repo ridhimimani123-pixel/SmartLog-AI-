@@ -1,0 +1,7 @@
+line_no,level,category,severity,confidence,band,stage_used,raw_text
+1,,login_failure,Medium,85.0,high,rule,Jun 14 15:16:01 combo sshd(pam_unix)[19939]: authentication failure; logname= uid=0 euid=0 tty=NODEVssh ruser= rhost=10.0.0.1
+2,INFO,Unknown Anomaly,Medium,0.0,low,error,[Sun Dec 04 04:47:44 2005] [notice] workerEnv.init() ok
+3,INFO,Unknown Anomaly,Medium,0.0,low,error,2017-05-16 00:00:01.000 1 INFO nova.wsgi.server request handled
+4,INFO,Unknown Anomaly,Medium,0.0,low,error,081109 203615 148 INFO dfs.DataNode$PacketResponder: block received
+5,,Unknown Anomaly,Medium,0.0,low,error,plain message with no level and no rule
+6,,Unknown Anomaly,Medium,0.0,low,error,rabcdefghijklmnopqrstuvwxyz

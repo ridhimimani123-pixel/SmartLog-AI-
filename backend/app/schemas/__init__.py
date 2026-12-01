@@ -20,7 +20,7 @@ Category = Literal[
     "unknown_anomaly",
 ]
 Severity = Literal["Low", "Medium", "High", "Critical"]
-Level = Literal["INFO", "WARN", "ERROR", "CRITICAL"]
+Level = Literal["DEBUG", "INFO", "WARN", "ERROR", "CRITICAL"]
 
 
 class ORMModel(BaseModel):
@@ -89,7 +89,7 @@ class LogOut(BaseModel):
     system: str | None
     service: str
     host: str | None
-    level: str
+    level: str | None
     raw_text: str
     normalized_text: str
     source: str

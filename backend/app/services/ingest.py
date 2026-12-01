@@ -73,17 +73,18 @@ def _build_log(
     raw_text: str,
     ts: datetime | None = None,
     system_id: int | None = None,
-    service: str,
+    service: str | None,
     host: str | None,
-    level: str,
+    level: str | None,
     source: str,
     upload_id: int | None = None,
 ) -> Log:
     return Log(
         ts=ts or utcnow(),
         system_id=system_id,
-        service=service[:80],
+        service=(service or "unknown")[:80],
         host=(host or None) and str(host)[:80],
+        # ``None`` is a real value: the line declared no level.
         level=level,
         raw_text=raw_text,
         normalized_text=result.normalized,
@@ -152,16 +153,17 @@ def store_result(
     raw_text: str,
     ts: datetime | None = None,
     system_key: str | None = None,
-    service: str,
+    system_name: str | None = None,
+    service: str | None,
     host: str | None,
-    level: str,
+    level: str | None,
     source: str,
     upload_id: int | None = None,
     model_run_id: int | None = None,
     systems: dict[str, int] | None = None,
 ) -> tuple[Log, Prediction]:
     systems = systems if systems is not None else system_lookup(db)
-    system_id = resolve_system_id(db, systems, system_key)
+    system_id = resolve_system_id(db, systems, system_key, name=system_name)
     log = _build_log(
         result,
         raw_text=raw_text,
@@ -191,7 +193,7 @@ def store_result(
 def classify_lines_batch(
     pipeline,
     lines: list[str],
-    levels: list[str],
+    levels: list[str | None],
 ) -> tuple[list[Any | None], int]:
     """Classify each distinct (normalized template, level) once and map back.
 
@@ -230,8 +232,9 @@ def store_results_bulk(
     results: list[Any],
     *,
     raw_texts: list[str],
-    levels: list[str],
-    service: str,
+    levels: list[str | None],
+    service: str | None = None,
+    services: list[str | None] | None = None,
     host: str | None,
     source: str,
     timestamps: list[datetime | None] | None = None,
@@ -252,19 +255,22 @@ def store_results_bulk(
     system_id = resolve_system_id(db, systems, system_key, name=system_name)
     run_id = model_run_id if model_run_id is not None else active_model_run_id(db)
     stamps = timestamps if timestamps is not None else [None] * len(results)
+    per_row_service = services if services is not None else [service] * len(results)
     logs = [
         _build_log(
             result,
             raw_text=raw_text,
             ts=ts,
             system_id=system_id,
-            service=service,
+            service=row_service,
             host=host,
             level=level,
             source=source,
             upload_id=upload_id,
         )
-        for result, raw_text, level, ts in zip(results, raw_texts, levels, stamps)
+        for result, raw_text, level, ts, row_service in zip(
+            results, raw_texts, levels, stamps, per_row_service
+        )
     ]
     db.add_all(logs)
     db.flush()
@@ -286,9 +292,10 @@ def classify_and_store(
     pipeline,
     *,
     text: str,
-    level: str = "ERROR",
+    level: str | None = None,
     system_key: str | None = None,
-    service: str = "manual-ingest",
+    system_name: str | None = None,
+    service: str | None = None,
     host: str | None = None,
     source: str = "manual",
     upload_id: int | None = None,
@@ -302,6 +309,7 @@ def classify_and_store(
         result,
         raw_text=text,
         system_key=system_key,
+        system_name=system_name,
         service=service,
         host=host,
         level=level,

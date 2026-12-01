@@ -195,7 +195,7 @@ def test_ingest_without_persist_returns_upload_shape(monkeypatch, client, auth_h
     assert before == after
 
 
-def test_line_without_level_is_info_in_web_import(monkeypatch, client, auth_headers) -> None:
+def test_line_without_level_is_not_assumed_to_be_info(monkeypatch, client, auth_headers) -> None:
     body = "user session opened for user alice\n"
     _install(monkeypatch, {"/plain.txt": _text_route(body)})
     response = client.post(
@@ -204,11 +204,13 @@ def test_line_without_level_is_info_in_web_import(monkeypatch, client, auth_head
         headers=auth_headers["analyst"],
     )
     assert response.status_code == 200, response.text
-    assert response.json()["items"][0]["level"] == "INFO"
+    # The line declares no level; a default must not be fabricated.
+    assert response.json()["items"][0]["level"] is None
 
 
 def test_info_level_caps_keyword_escalation(monkeypatch, client, auth_headers) -> None:
-    body = "upstream dependency timeout while serving request\n"
+    # The line declares INFO explicitly; a line with no level is not assumed INFO.
+    body = "INFO upstream dependency timeout while serving request\n"
     _install(monkeypatch, {"/plain.txt": _text_route(body)})
     response = client.post(
         "/api/v1/web/ingest",
@@ -218,8 +220,8 @@ def test_info_level_caps_keyword_escalation(monkeypatch, client, auth_headers) -
     assert response.status_code == 200, response.text
     item = response.json()["items"][0]
     assert item["level"] == "INFO"
-    # INFO/NOTICE lines are informational: no keyword may make them High.
-    assert item["severity"] == "Medium"
+    # INFO/NOTICE lines are informational: no keyword may make them Medium or higher.
+    assert item["severity"] == "Low"
 
 
 def test_apache_notice_is_routine_not_an_error(monkeypatch, client, auth_headers) -> None:
@@ -413,4 +415,7 @@ def test_ingest_with_persist_writes_web_sourced_logs(monkeypatch, client, auth_h
     assert logs["total"] == before + 3
     web_rows = [item for item in logs["items"] if item["source"] == "web_import"]
     assert len(web_rows) == 3
-    assert all(item["service"] == "web-import" for item in web_rows)
+    # The service is the program in the line, else the system name (the URL's
+    # file stem), never the ingest route label.
+    assert all(item["service"] == "logs" for item in web_rows)
+    assert all(item["service"] != "web-import" for item in web_rows)

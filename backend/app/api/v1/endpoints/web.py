@@ -41,6 +41,7 @@ from app.schemas.web import (
 )
 from app.services.alerts import evaluate_rules_batch
 from app.services.audit import record_audit
+from app.services.fields import extract_service, system_name_from_url
 from app.services.incidents import correlate_recent
 from app.services.ingest import classify_lines_batch, store_results_bulk, system_lookup
 from app.services.web_ingest import WebFetchError, fetch_and_extract
@@ -49,17 +50,15 @@ router = APIRouter(prefix="/web", tags=["web"])
 log = logging.getLogger("smartlog.web")
 
 SOURCE = "web_import"
-SERVICE = "web-import"
 DUPLICATE_WINDOW_MINUTES = 10
 
 
-def _infer_level(text: str) -> str:
+def _infer_level(text: str) -> str | None:
     # One implementation lives on the upload route; reuse it rather than fork it.
-    # A fetched page is not an error report, so a line with no explicit level is
-    # INFO here (Upload keeps its historical ERROR default).
+    # A line that declares no level stays ``None`` here, same as every route.
     from app.api.v1.endpoints.uploads import infer_level
 
-    return infer_level(text, default="INFO")
+    return infer_level(text)
 
 
 def web_content_hash(url: str, lines: list[str]) -> str:
@@ -265,21 +264,25 @@ def ingest(
         systems = system_lookup(db)
         parsed = urlparse(page.url)
         host = (parsed.hostname or "")[:80] or None
-        # The real source is the page itself: host + path.
-        source_key = f"{parsed.hostname or ''}{parsed.path or '/'}"
+        # The system is the page's file name (e.g. ``Linux_2k``), not its host.
+        system_name = system_name_from_url(page.url)
         pairs = store_results_bulk(
             db,
             [result for _line, _level, _ts, result in rows],
             raw_texts=[line for line, _level, _ts, _result in rows],
             levels=[level for _line, level, _ts, _result in rows],
             timestamps=[timestamp for _line, _level, timestamp, _result in rows],
-            service=SERVICE,
+            service=system_name,
+            services=[
+                extract_service(line) or system_name
+                for line, _level, _ts, _result in rows
+            ],
             host=host,
             source=SOURCE,
             upload_id=batch.id,
             systems=systems,
-            system_key=source_key,
-            system_name=source_key,
+            system_key=system_name,
+            system_name=system_name,
         )
         timings["persist_ms"] = (time.perf_counter() - stage) * 1000
 

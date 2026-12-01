@@ -20,10 +20,11 @@ class _StubLLM:
         return LLMSuggestion(self.category, self.confidence, "stub rationale")
 
 
-def test_model_path_returns_full_result(tiny_pipeline: HybridPipeline) -> None:
+def test_level_fallback_returns_full_result(tiny_pipeline: HybridPipeline) -> None:
     result = tiny_pipeline.classify("uafault common service log line gamma", level="INFO")
-    assert result.category == "user_action"
-    assert result.stage_used == "model"
+    # No rule matched, so the declared level decides the bucket (not the model).
+    assert result.category == "Normal"
+    assert result.stage_used == "level"
     assert 0.0 <= result.confidence <= 100.0
     assert len(result.top3) == 3
     assert result.top3[0]["category"] == "user_action"
@@ -42,7 +43,8 @@ def test_rule_short_circuits_with_model_agreement(tiny_pipeline: HybridPipeline)
 
 
 def test_unfamiliar_log_abstains(tiny_pipeline: HybridPipeline) -> None:
-    result = tiny_pipeline.classify("zqx wvu tsr plok mno", level="WARN")
+    # No rule *and* no declared level: this is the only Unknown Anomaly path.
+    result = tiny_pipeline.classify("zqx wvu tsr plok mno")
     assert result.abstained
     assert result.category == UNKNOWN_CATEGORY
     assert result.band == "low"
@@ -51,7 +53,7 @@ def test_unfamiliar_log_abstains(tiny_pipeline: HybridPipeline) -> None:
 
 def test_llm_fallback_is_never_high_confidence(tiny_pipeline: HybridPipeline) -> None:
     tiny_pipeline.llm = _StubLLM(category="security_alert", confidence=0.95)
-    result = tiny_pipeline.classify("zqx wvu tsr plok mno", level="CRITICAL")
+    result = tiny_pipeline.classify("zqx wvu tsr plok mno")
     assert result.stage_used == "llm"
     assert result.llm_suggested
     assert result.needs_review
@@ -60,7 +62,7 @@ def test_llm_fallback_is_never_high_confidence(tiny_pipeline: HybridPipeline) ->
 
 def test_low_confidence_llm_suggestion_is_rejected(tiny_pipeline: HybridPipeline) -> None:
     tiny_pipeline.llm = _StubLLM(category="security_alert", confidence=0.4)
-    result = tiny_pipeline.classify("zqx wvu tsr plok mno", level="CRITICAL")
+    result = tiny_pipeline.classify("zqx wvu tsr plok mno")
     assert result.stage_used == "abstain"
     assert result.category == UNKNOWN_CATEGORY
 

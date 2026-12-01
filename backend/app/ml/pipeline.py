@@ -20,12 +20,17 @@ from typing import Any, Protocol, Sequence
 
 import numpy as np
 
-from app.core.constants import LLM_MAX_BAND, SEVERITY_RANK, UNKNOWN_CATEGORY
+from app.core.constants import (
+    LEVEL_FALLBACK_CATEGORY,
+    LLM_MAX_BAND,
+    SEVERITY_RANK,
+    UNKNOWN_CATEGORY,
+)
 from app.ml.confidence import BAND_ORDER, ConfidenceBreakdown, band_for, blend_confidence
 from app.ml.explain import explain_tokens
 from app.ml.preprocess import PreprocessedLog, preprocess
 from app.ml.rules import RuleMatch, match_rule
-from app.ml.severity import derive_severity
+from app.ml.severity import LEVEL_SEVERITY_CAP, derive_severity
 
 __all__ = [
     "HybridPipeline",
@@ -205,7 +210,7 @@ class HybridPipeline:
         self,
         raw_text: str,
         *,
-        level: str = "ERROR",
+        level: str | None = None,
         system: str | None = None,
         explain: bool | None = None,
         vector: np.ndarray | None = None,
@@ -345,7 +350,28 @@ class HybridPipeline:
             breakdown = _with_score(breakdown, max(breakdown.score, RULE_CONFIDENCE_FLOOR))
 
         if not rule_applied:
-            if breakdown.abstained:
+            # The line's own level decides the bucket. This is what keeps real
+            # syslog/Apache/OpenStack files out of the abstain bucket, and it is
+            # deliberately generic: no dataset-specific phrases are involved.
+            fallback = LEVEL_FALLBACK_CATEGORY.get((level or "").upper())
+            if fallback is not None:
+                category = fallback
+                category_index = -1
+                stage_used = "level"
+                breakdown = _with_score(breakdown, _level_only_confidence(breakdown))
+                trail.append(
+                    StageTrace(
+                        "stage1",
+                        "Level fallback",
+                        "used",
+                        f"no rule matched; {level} line -> {fallback}",
+                        0.0,
+                    )
+                )
+            else:
+                # No rule and no declared level: the honest answer is Unknown
+                # Anomaly. The model's guess is only a candidate for the LLM
+                # stage, never an answer on its own.
                 stage_used = "abstain"
                 category = UNKNOWN_CATEGORY
                 category_index = -1
@@ -355,7 +381,7 @@ class HybridPipeline:
                         "stage2",
                         "Abstain gate",
                         "abstained",
-                        "; ".join(breakdown.reasons) or "confidence below the abstain threshold",
+                        "no rule matched and the line declares no level",
                         0.0,
                     )
                 )
@@ -409,9 +435,11 @@ class HybridPipeline:
                     )
                     category = UNKNOWN_CATEGORY
                     category_index = -1
-            else:
-                category = predicted_category
-                category_index = predicted_index
+
+        # A rule is stronger evidence when the line's own level agrees with it.
+        if rule_applied and rule is not None and level is not None:
+            if _rule_agrees_with_level(rule.severity, level):
+                breakdown = _with_score(breakdown, min(99.0, breakdown.score + 4.0))
 
         # Severity -----------------------------------------------------------
         severity, unconfirmed = derive_severity(
@@ -428,15 +456,35 @@ class HybridPipeline:
             elif SEVERITY_RANK.get(severity, 0) > SEVERITY_RANK[rule.severity]:
                 severity = rule.severity
 
+        # A rule may raise severity, never past the line's own level: an INFO or
+        # DEBUG line must not become Medium/High/Critical because a pattern fired.
+        cap = LEVEL_SEVERITY_CAP.get((level or "").upper())
+        if cap is not None and SEVERITY_RANK[severity] > SEVERITY_RANK[cap]:
+            severity = cap
+            unconfirmed = False
+
         # Explanation --------------------------------------------------------
         explanation = None
         wants_explanation = self.explain_enabled if explain is None else explain
-        if wants_explanation and category_index >= 0:
-            explanation = explain_tokens(
-                processed.normalized,
-                self._probabilities,
-                target_index=category_index,
-            )
+        # A level-only bucket has no model class to explain; an abstained line
+        # is explained against the model's best guess so the user can still see
+        # why the line looked the way it did. An explanation is never allowed to
+        # fail the classification (e.g. a temporarily unavailable embedder).
+        explain_target = None
+        if wants_explanation:
+            if category_index >= 0:
+                explain_target = category_index
+            elif stage_used == "abstain" and predicted_index >= 0:
+                explain_target = predicted_index
+        if explain_target is not None:
+            try:
+                explanation = explain_tokens(
+                    processed.normalized,
+                    self._probabilities,
+                    target_index=explain_target,
+                )
+            except Exception:  # noqa: BLE001 - explanation is best-effort
+                explanation = None
 
         total_ms = (time.perf_counter() - started) * 1000
         return PipelineResult(
@@ -470,6 +518,26 @@ class HybridPipeline:
             model_version=f"sbert-logreg-{getattr(self.model, 'method', 'sigmoid')}",
             rules_version=self.rules_version,
         )
+
+
+def _level_only_confidence(breakdown: ConfidenceBreakdown) -> float:
+    """A level-derived label is a fallback: honest, but never high confidence.
+
+    The model probability still moves the number, so two different lines do not
+    receive the same score; the result is capped in the low/medium bands.
+    """
+    probability = max(0.0, min(1.0, float(breakdown.probability)))
+    score = 25.0 + 25.0 * probability
+    if breakdown.abstained:
+        score -= 5.0
+    return max(10.0, min(55.0, score))
+
+
+def _rule_agrees_with_level(rule_severity: str, level: str) -> bool:
+    """True when a failure rule fired on a failure-level line (or a routine one)."""
+    rule_failure = SEVERITY_RANK.get(rule_severity, 0) >= SEVERITY_RANK["High"]
+    level_failure = (level or "").upper() in {"ERROR", "CRITICAL"}
+    return rule_failure == level_failure
 
 
 def _with_band(breakdown: ConfidenceBreakdown, band: str) -> ConfidenceBreakdown:

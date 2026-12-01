@@ -60,12 +60,28 @@ def category_label(category: str) -> str:
 SEVERITIES: Final[tuple[str, ...]] = ("Low", "Medium", "High", "Critical")
 SEVERITY_RANK: Final[dict[str, int]] = {s: i for i, s in enumerate(SEVERITIES)}
 
-LEVELS: Final[tuple[str, ...]] = ("INFO", "WARN", "ERROR", "CRITICAL")
+LEVELS: Final[tuple[str, ...]] = ("DEBUG", "INFO", "WARN", "ERROR", "CRITICAL")
 LEVEL_SEVERITY: Final[dict[str, str]] = {
+    "DEBUG": "Low",
     "INFO": "Low",
     "WARN": "Medium",
     "ERROR": "High",
     "CRITICAL": "Critical",
+}
+
+#: Category used when no regex rule matched but the line declared a level. These
+#: are generic buckets, never dataset-specific phrases, and ``unknown_anomaly``
+#: is reserved for lines with neither a rule nor a level.
+NORMAL_CATEGORY: Final[str] = "Normal"
+WARNING_CATEGORY: Final[str] = "Warning"
+ERROR_CATEGORY: Final[str] = "Error"
+CRITICAL_CATEGORY: Final[str] = "Critical Failure"
+LEVEL_FALLBACK_CATEGORY: Final[dict[str, str]] = {
+    "DEBUG": NORMAL_CATEGORY,
+    "INFO": NORMAL_CATEGORY,
+    "WARN": WARNING_CATEGORY,
+    "ERROR": ERROR_CATEGORY,
+    "CRITICAL": CRITICAL_CATEGORY,
 }
 
 BANDS: Final[tuple[str, ...]] = ("high", "medium", "low")
@@ -113,6 +129,10 @@ CATEGORY_SEVERITY_FLOOR: Final[dict[str, str]] = {
     "workflow_error": "Medium",
     "user_action": "Low",
     UNKNOWN_CATEGORY: "Medium",
+    NORMAL_CATEGORY: "Low",
+    WARNING_CATEGORY: "Medium",
+    ERROR_CATEGORY: "High",
+    CRITICAL_CATEGORY: "Critical",
 }
 
 #: Keyword escalation for severity (checked against the normalized text).

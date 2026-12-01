@@ -7,8 +7,14 @@ def test_info_line_cannot_escalate_to_high() -> None:
     severity, unconfirmed = derive_severity(
         "INFO", "api_failure", "upstream dependency timeout while serving request"
     )
-    assert severity == "Medium"
+    # An INFO line is never Medium, High or Critical, whatever its category says.
+    assert severity == "Low"
     assert unconfirmed is False
+
+
+def test_debug_line_is_never_medium_or_higher() -> None:
+    severity, _ = derive_severity("DEBUG", "security_alert", "breach detected")
+    assert severity == "Low"
 
 
 def test_warn_line_cannot_become_critical() -> None:

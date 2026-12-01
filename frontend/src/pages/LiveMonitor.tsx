@@ -76,6 +76,9 @@ const MAX_ROWS = 200
 const EMPTY_LOGS_HINT =
   'Send logs via Batch Upload, Web Import, POST /api/v1/ingest or tools/tail_logs.py.'
 
+const EMPTY_INCIDENTS_HINT =
+  'Incidents appear when correlated failure logs are ingested. Send logs via Batch Upload, Web Import, POST /api/v1/ingest or tools/tail_logs.py.'
+
 function toEvent(item: IncidentListItem): IncidentEvent {
   let services: string[] = []
   if (Array.isArray(item.services)) services = item.services
@@ -325,8 +328,8 @@ export default function LiveMonitor() {
             {feed.length === 0 ? (
               <EmptyState
                 icon={<Radio className="size-5" />}
-                title="No logs yet"
-                description={EMPTY_LOGS_HINT}
+                title="No incidents yet"
+                description={EMPTY_INCIDENTS_HINT}
               />
             ) : (
               <ul className="space-y-2.5">

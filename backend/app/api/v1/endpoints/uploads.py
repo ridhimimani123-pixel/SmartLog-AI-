@@ -18,10 +18,12 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import client_ip, get_current_user, get_db, require_role
 from app.db.models import Feedback, Log, Prediction, Upload, User, utcnow
+from app.ml.levels import extract_level
 from app.ml.timestamps import parse_log_timestamp
 from app.realtime import emit
 from app.services.alerts import evaluate_rules_batch
 from app.services.audit import record_audit
+from app.services.fields import extract_service, system_name_from_filename
 from app.services.incidents import correlate_recent
 from app.services.ingest import classify_lines_batch, store_results_bulk, system_lookup
 
@@ -29,25 +31,6 @@ router = APIRouter(prefix="/uploads", tags=["uploads"])
 log = logging.getLogger("smartlog.uploads")
 
 DUPLICATE_WINDOW_MINUTES = 10
-#: syslog/notice/etc. words a line can start with, mapped onto the four levels.
-LEVEL_PATTERN = re.compile(
-    r"\b(NOTICE|INFO|WARN(?:ING)?|ERROR|ERR|CRITICAL|CRIT|FATAL|ALERT|EMERG(?:ENCY)?|"
-    r"SEVERE|DEBUG|TRACE)\b",
-    re.IGNORECASE,
-)
-LEVEL_ALIASES = {
-    "WARNING": "WARN",
-    "ERR": "ERROR",
-    "SEVERE": "ERROR",
-    "CRIT": "CRITICAL",
-    "FATAL": "CRITICAL",
-    "ALERT": "CRITICAL",
-    "EMERG": "CRITICAL",
-    "EMERGENCY": "CRITICAL",
-    "NOTICE": "INFO",
-    "DEBUG": "INFO",
-    "TRACE": "INFO",
-}
 ALLOWED_SUFFIXES = (".log", ".txt", ".csv")
 
 LEVEL_COLUMNS = {"level", "severity", "loglevel", "log_level"}
@@ -69,19 +52,14 @@ HEADER_NAMES = {
 }
 
 
-def infer_level(text: str, default: str = "ERROR") -> str:
-    """Return the first explicit level token, else ``default``.
+def infer_level(text: str, default: str | None = None) -> str | None:
+    """Return the level the line declares, else ``default`` (``None`` by default).
 
-    Handles syslog and Apache flavours: ``NOTICE``/``DEBUG`` are INFO,
-    ``ERR``/``SEVERE`` are ERROR and ``FATAL``/``ALERT``/``EMERG`` are CRITICAL.
-    Uploads keep the historical ``ERROR`` default; the Web Import route passes
-    ``INFO`` because a fetched page is not an error report.
+    The token table lives in :mod:`app.ml.levels`, so uploads, Web Import, the
+    ingest route and the evaluator all normalise ``ERR``/``SEVERE``/``FATAL`` the
+    same way. A line with no level is *not* assumed to be ``INFO``.
     """
-    match = LEVEL_PATTERN.search(text)
-    if not match:
-        return default
-    level = match.group(1).upper()
-    return LEVEL_ALIASES.get(level, level)
+    return extract_level(text) or default
 
 
 def parse_lines(filename: str, content: str) -> list[str]:
@@ -170,6 +148,7 @@ def _process(app, upload_id: int, lines: list[str]) -> None:
 
         levels = [infer_level(line) for line in lines]
         timestamps = [parse_log_timestamp(line) for line in lines]
+        system_name = system_name_from_filename(upload.filename)
         stage = time.perf_counter()
         classified, _templates = classify_lines_batch(app.state.pipeline, lines, levels)
         timings["classify_ms"] = (time.perf_counter() - stage) * 1000
@@ -188,13 +167,17 @@ def _process(app, upload_id: int, lines: list[str]) -> None:
             raw_texts=[line for line, _level, _ts, _result in rows],
             levels=[level for _line, level, _ts, _result in rows],
             timestamps=[timestamp for _line, _level, timestamp, _result in rows],
-            service="upload",
+            service=system_name,
+            services=[
+                extract_service(line) or system_name
+                for line, _level, _ts, _result in rows
+            ],
             host=None,
             source="upload",
             upload_id=upload.id,
             systems=systems,
-            system_key=upload.filename,
-            system_name=upload.filename,
+            system_key=system_name,
+            system_name=system_name,
         )
         timings["persist_ms"] = (time.perf_counter() - stage) * 1000
         emit(

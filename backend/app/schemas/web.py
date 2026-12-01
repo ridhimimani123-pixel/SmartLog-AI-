@@ -31,7 +31,8 @@ class WebPreviewOut(WebProvenance):
 class WebItem(BaseModel):
     log_id: int | None = None
     raw_text: str
-    level: str
+    #: ``None`` when the line declared no level (never defaulted to INFO).
+    level: str | None = None
     category: str
     severity: str
     confidence: float

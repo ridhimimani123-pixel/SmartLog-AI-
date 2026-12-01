@@ -19,11 +19,12 @@ from app.core.constants import (
     SEVERITY_RANK,
 )
 
-#: A line's own level bounds how severe it can be. Routine INFO/NOTICE lines
-#: (Apache `[notice]`, syslog info) must never surface as errors or High, and a
-#: WARN cannot become Critical just because of its category.
+#: A line's own level bounds how severe it can be. Routine INFO/DEBUG/NOTICE
+#: lines (Apache `[notice]`, syslog info) must never surface as Medium or higher,
+#: and a WARN cannot become Critical just because of its category.
 LEVEL_SEVERITY_CAP: dict[str, str] = {
-    "INFO": "Medium",
+    "DEBUG": "Low",
+    "INFO": "Low",
     "WARN": "High",
     "ERROR": "Critical",
     "CRITICAL": "Critical",
@@ -48,20 +49,25 @@ def escalation_hits(normalized_text: str) -> dict[str, list[str]]:
 
 
 def derive_severity(
-    level: str,
+    level: str | None,
     category: str,
     normalized_text: str,
     confidence: float | None = None,
 ) -> tuple[str, bool]:
-    """Return ``(severity, unconfirmed)`` for a classified log."""
-    rank = SEVERITY_RANK[LEVEL_SEVERITY.get(level.upper(), "Low")]
+    """Return ``(severity, unconfirmed)`` for a classified log.
+
+    ``level`` may be ``None``: a line that declares no level gets no level floor
+    and no level cap, so its severity comes from the category alone.
+    """
+    declared = (level or "").upper()
+    rank = SEVERITY_RANK[LEVEL_SEVERITY.get(declared, "Low")]
     rank = max(rank, SEVERITY_RANK[CATEGORY_SEVERITY_FLOOR.get(category, "Medium")])
     hits = escalation_hits(normalized_text)
     for severity in ("High", "Critical"):
         if severity in hits:
             rank = max(rank, SEVERITY_RANK[severity])
 
-    cap = LEVEL_SEVERITY_CAP.get(level.upper())
+    cap = LEVEL_SEVERITY_CAP.get(declared)
     if cap is not None:
         rank = min(rank, SEVERITY_RANK[cap])
 

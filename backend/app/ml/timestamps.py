@@ -7,9 +7,11 @@ returns a naive UTC datetime, or ``None`` when the line carries no usable stamp
 
 Supported shapes:
 
-* ISO 8601 — ``2026-11-27T10:00:04Z``, ``2026-11-27 10:00:04,123``, offsets.
+* ISO 8601 — ``2026-11-27T10:00:04Z``, ``2026-11-27 10:00:04,123``, offsets
+  (this also covers the OpenStack ``2017-05-16 00:00:01.000`` shape).
 * Apache — ``[Sun Dec 04 04:47:44 2005]``.
 * syslog — ``Jun 29 12:12:03`` (the year is inferred; see ``_infer_year``).
+* HDFS — ``081109 203615`` (``YYMMDD HHMMSS``; the year is ``2000 + YY``).
 """
 
 from __future__ import annotations
@@ -37,6 +39,10 @@ _APACHE_RE: Final[re.Pattern[str]] = re.compile(
 )
 _SYSLOG_RE: Final[re.Pattern[str]] = re.compile(
     r"\b([A-Z][a-z]{2}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2})\b"
+)
+#: HDFS names its logs ``YYMMDD HHMMSS`` at the start of every line.
+_HDFS_RE: Final[re.Pattern[str]] = re.compile(
+    r"^\s*(\d{2})(\d{2})(\d{2}) (\d{2})(\d{2})(\d{2})(?:[.,](\d{1,6}))?\b"
 )
 
 
@@ -93,6 +99,20 @@ def parse_log_timestamp(text: str, *, now: datetime | None = None) -> datetime |
             int(match.group(3)),
             int(match.group(4)),
             int(match.group(5)),
+        )
+
+    match = _HDFS_RE.match(text)
+    if match:
+        year = 2000 + int(match.group(1))
+        fraction = match.group(7)
+        return _naive_utc(
+            year,
+            int(match.group(2)),
+            int(match.group(3)),
+            int(match.group(4)),
+            int(match.group(5)),
+            int(match.group(6)),
+            int(fraction.ljust(6, "0")) if fraction else 0,
         )
 
     match = _SYSLOG_RE.search(text)

@@ -40,6 +40,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import bearer, get_current_user, get_db, get_pipeline, get_settings
 from app.db.models import System, User
+from app.ml.levels import extract_level
+from app.ml.timestamps import parse_log_timestamp
+from app.services.fields import extract_service
 from app.services.ingest import (
     classify_lines_batch,
     ensure_system,
@@ -158,13 +161,14 @@ async def ingest(
     system_key: str | None = body.get("system")
     # Use the shared pipeline's ensure_system (creates system on first sight)
     systems = system_lookup(db)
-    system_id = ensure_system(db, system_key, name=system_key) if system_key else None
+    if system_key:
+        ensure_system(db, system_key, name=system_key)
 
-    # ---- Classify using the shared pipeline ------------------------------
-    levels: list[str] = [
-        "ERROR" if not ln.strip() else "INFO"  # default level if none provided
-        for ln in filtered
-    ]
+    # ---- Classification inputs -------------------------------------------
+    # Each line's own level, timestamp and program name are parsed once; a line
+    # that declares no level keeps ``None`` (never a fabricated INFO/ERROR).
+    levels: list[str | None] = [extract_level(line) for line in filtered]
+    timestamps = [parse_log_timestamp(line) for line in filtered]
     classified, _template_count = classify_lines_batch(pipeline, filtered, levels)
 
     # ---- Persist using the shared store_result ---------------------------
@@ -178,16 +182,18 @@ async def ingest(
             duplicates_skipped += 1
             continue
 
-        # Resolve system_id per‑row (cached lookup + create-on-first-use)
+        # Resolve system_id per-row (cached lookup + create-on-first-use)
         current_systems = system_lookup(db)
-        sid = resolve_system_id(db, current_systems, system_key, name=system_key)
+        resolve_system_id(db, current_systems, system_key, name=system_key)
 
         log, prediction = store_result(
             db,
             result,
             raw_text=line,
+            ts=timestamps[idx],
             system_key=system_key,
-            service="manual-ingest",
+            system_name=system_key,
+            service=extract_service(line) or system_key,
             host=None,
             level=level,
             source=source,

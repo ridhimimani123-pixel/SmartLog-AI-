@@ -20,6 +20,7 @@ from app.realtime import emit
 from app.schemas import ClassifyIn, ClassifyOut, LogDetail, LogOut
 from app.api.v1.endpoints.uploads import infer_level
 from app.services.alerts import evaluate_rules
+from app.services.fields import extract_service
 from app.services.audit import record_audit
 from app.services.ingest import store_result
 
@@ -71,7 +72,8 @@ async def classify(
             result,
             raw_text=payload.text,
             system_key=payload.system,
-            service="playground",
+            system_name=payload.system,
+            service=extract_service(payload.text) or payload.system,
             host=None,
             level=level,
             source="api",

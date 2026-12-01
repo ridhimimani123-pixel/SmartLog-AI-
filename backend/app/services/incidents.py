@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.constants import SEVERITY_RANK, SEVERITIES, UNKNOWN_CATEGORY, category_label
-from app.db.models import Incident, IncidentLog, LLMCall, Log, Prediction, utcnow
+from app.db.models import Incident, IncidentLog, LLMCall, Log, Prediction, System, utcnow
 from app.realtime import emit
 from app.services.llm import get_provider, log_llm_call, template_summary
 
@@ -53,6 +53,15 @@ def _worst(left: str, right: str) -> str:
     return left if SEVERITY_RANK.get(left, 0) >= SEVERITY_RANK.get(right, 0) else right
 
 
+def _system_names(db: Session, logs: list[Log]) -> list[str]:
+    """The systems the logs belong to, so titles name the system, not the source."""
+    ids = {log.system_id for log in logs if log.system_id is not None}
+    if not ids:
+        return []
+    rows = db.execute(select(System.name).where(System.id.in_(ids))).scalars().all()
+    return [row for row in rows if row]
+
+
 def create_incident(
     db: Session,
     *,
@@ -68,10 +77,15 @@ def create_incident(
     ended = max(log.ts for log in logs)
     severities = [predictions[log.id].severity for log in logs if log.id in predictions]
     confidences = [predictions[log.id].confidence for log in logs if log.id in predictions]
+    systems = _system_names(db, logs)
     incident = Incident(
         code=next_code(db),
         title=title
-        or f"{category_label(category)} clustered across {', '.join(services[:3])}",
+        or (
+            f"{category_label(category)} on {', '.join(systems[:3])}"
+            if systems
+            else f"{category_label(category)} clustered across {', '.join(services[:3])}"
+        ),
         status="open",
         severity=_incident_severity(severities),
         category=category,
