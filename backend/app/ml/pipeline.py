@@ -24,6 +24,7 @@ from app.core.constants import (
     ABSTAIN_PROBABILITY,
     LEVEL_FALLBACK_CATEGORY,
     LLM_MAX_BAND,
+    MODEL_DECISION_PROBABILITY,
     SEVERITY_RANK,
     UNKNOWN_CATEGORY,
 )
@@ -352,8 +353,8 @@ class HybridPipeline:
 
         if not rule_applied:
             fallback = LEVEL_FALLBACK_CATEGORY.get((level or "").upper())
-            if breakdown.probability >= ABSTAIN_PROBABILITY:
-                # A model that clears its own abstain probability is a real
+            if breakdown.probability >= MODEL_DECISION_PROBABILITY:
+                # A model that clears the decision probability is a real
                 # answer, so it outranks the declared level. The level only
                 # decides when the model cannot speak for itself.
                 category = predicted_category
@@ -365,7 +366,7 @@ class HybridPipeline:
                         "Model decision",
                         "used",
                         f"no rule matched; model probability "
-                        f"{breakdown.probability:.3f} >= {ABSTAIN_PROBABILITY:.2f}",
+                        f"{breakdown.probability:.3f} >= {MODEL_DECISION_PROBABILITY:.2f}",
                         0.0,
                     )
                 )
@@ -400,8 +401,8 @@ class HybridPipeline:
                         "stage2",
                         "Abstain gate",
                         "abstained",
-                        "no rule matched, the model is below the abstain "
-                        f"probability ({ABSTAIN_PROBABILITY:.2f}) and the line "
+                        "no rule matched, the model is below the decision "
+                        f"probability ({MODEL_DECISION_PROBABILITY:.2f}) and the line "
                         "declares no level",
                         0.0,
                     )

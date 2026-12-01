@@ -3,7 +3,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from app.core.constants import ABSTAIN_PROBABILITY, UNKNOWN_CATEGORY
+from app.core.constants import (
+    ABSTAIN_PROBABILITY,
+    MODEL_DECISION_PROBABILITY,
+    UNKNOWN_CATEGORY,
+)
 from app.ml.pipeline import HybridPipeline, LLMSuggestion
 
 
@@ -45,7 +49,7 @@ def test_rule_short_circuits_with_model_agreement(tiny_pipeline: HybridPipeline)
 
 def test_confident_model_is_used_before_the_level(tiny_pipeline: HybridPipeline) -> None:
     result = tiny_pipeline.classify("apifault upstream common service log line alpha", level="INFO")
-    assert result.probability >= ABSTAIN_PROBABILITY
+    assert result.probability >= MODEL_DECISION_PROBABILITY
     assert result.stage_used == "model"
     assert result.category == "api_failure"
     assert result.rule is None
@@ -57,6 +61,16 @@ def test_confident_model_is_used_before_the_level(tiny_pipeline: HybridPipeline)
 def test_low_confidence_model_falls_back_to_the_level(tiny_pipeline: HybridPipeline) -> None:
     result = tiny_pipeline.classify("routine housekeeping finished", level="WARN")
     assert result.probability < ABSTAIN_PROBABILITY
+    assert result.stage_used == "level"
+    assert result.category == "Warning"
+
+
+def test_model_below_the_decision_probability_defers_to_the_level(
+    tiny_pipeline: HybridPipeline,
+) -> None:
+    # Above the abstain floor but below the decision threshold: not an answer.
+    result = tiny_pipeline.classify("apifault common", level="WARN")
+    assert ABSTAIN_PROBABILITY <= result.probability < MODEL_DECISION_PROBABILITY
     assert result.stage_used == "level"
     assert result.category == "Warning"
 

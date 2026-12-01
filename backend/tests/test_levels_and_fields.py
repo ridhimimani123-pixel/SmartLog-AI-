@@ -41,6 +41,14 @@ NOW = datetime(2026, 11, 30, 12, 0, 0)
         ("level=W request rejected", "WARN"),
         ("I: service ready", "INFO"),
         ("E 10:00:00 startup failed", "ERROR"),
+        # Android logcat: MM-DD HH:MM:SS.mmm PID TID L Tag: msg
+        ("03-17 16:14:03.294 1702 1820 V PhoneStatusBar: setLightsOn(true)", "DEBUG"),
+        ("03-17 16:14:03.294 1702 1820 D PhoneStatusBar: setLightsOff(false)", "DEBUG"),
+        ("03-17 16:14:03.294 1702 1820 I DisplayPowerController: hbm on", "INFO"),
+        ("03-17 16:14:03.294 1702 1820 W DisplayPowerController: slow update", "WARN"),
+        ("03-17 16:14:03.294 1702 1820 E ActivityManager: ANR in com.example", "ERROR"),
+        ("03-17 16:14:03.294 1702 1820 F ActivityManager: fatal exception", "CRITICAL"),
+        ("03-17 16:14:03.294 1702 1820 A ActivityManager: assertion failed", "CRITICAL"),
     ],
 )
 def test_levels_are_normalised(text: str, expected: str) -> None:
@@ -53,6 +61,10 @@ def test_levels_are_normalised(text: str, expected: str) -> None:
         "user session opened for user alice",
         "upstream returned an unexpected payload",
         "2026-01-02 03:04:05 request completed",
+        # A lone letter in prose is not a level, however much it looks like one.
+        "the operator said I would retry the upload soon",
+        "the report shows an E in column C of the export",
+        "03-17 16:14:03.294 1702 1820 the job said I would retry later",
         "",
     ],
 )
@@ -73,6 +85,14 @@ def test_openstack_timestamp_with_millis_and_space_is_parsed() -> None:
 
 def test_invalid_hdfs_date_does_not_crash() -> None:
     assert parse_log_timestamp("081332 203615 148 INFO bad day", now=NOW) is None
+
+
+def test_logcat_timestamp_uses_the_current_year() -> None:
+    parsed = parse_log_timestamp(
+        "03-17 16:14:03.294 1702 1820 I DisplayPowerController: HBM brightnessOut =38",
+        now=NOW,
+    )
+    assert parsed == datetime(2026, 3, 17, 16, 14, 3, 294000)
 
 
 # ---------------------------------------------------------- pipeline fallback
@@ -127,6 +147,33 @@ def test_info_line_is_never_medium_or_higher_even_when_a_rule_fires(
     assert result.severity not in {"Medium", "High", "Critical"}
 
 
+def test_logcat_lines_take_their_level_and_service(tiny_pipeline: HybridPipeline) -> None:
+    info = tiny_pipeline.classify(
+        "03-17 16:14:03.294 1702 1820 I DisplayPowerController: HBM brightnessOut =38",
+        level=extract_level("03-17 16:14:03.294 1702 1820 I DisplayPowerController: HBM brightnessOut =38"),
+    )
+    assert info.stage_used == "level"
+    assert info.category == "Normal"
+    assert info.severity == "Low"
+
+    debug = tiny_pipeline.classify(
+        "03-17 16:14:03.281 2227 2227 V PhoneStatusBar: setLightsOn(true)",
+        level=extract_level("03-17 16:14:03.281 2227 2227 V PhoneStatusBar: setLightsOn(true)"),
+    )
+    assert debug.stage_used == "level"
+    assert debug.category == "Normal"
+    assert debug.severity == "Low"
+
+    error_text = "03-17 16:14:05.100 1702 1900 E ActivityManager: ANR in com.example"
+    error = tiny_pipeline.classify(error_text, level=extract_level(error_text))
+    assert error.severity in {"Medium", "High", "Critical"}
+
+    assert (
+        extract_service("03-17 16:14:03.294 1702 1820 I DisplayPowerController: HBM brightnessOut =38")
+        == "DisplayPowerController"
+    )
+
+
 def test_level_only_confidence_is_lower_than_a_rule_match(tiny_pipeline: HybridPipeline) -> None:
     fallback = tiny_pipeline.classify("routine housekeeping finished", level="INFO")
     rule_match = tiny_pipeline.classify("deadlock detected while updating invoices")
@@ -148,6 +195,10 @@ def test_level_only_confidence_is_lower_than_a_rule_match(tiny_pipeline: HybridP
         ("app-api: request handled", "app-api"),
         ("kernel: audit record", "kernel"),
         ("2026-01-02T03:04:05Z ERROR payment gateway timeout", None),
+        (
+            "03-17 16:14:03.294 1702 1820 I DisplayPowerController: HBM brightnessOut =38",
+            "DisplayPowerController",
+        ),
         ("plain message without a program", None),
     ],
 )

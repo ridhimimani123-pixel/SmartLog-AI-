@@ -68,6 +68,22 @@ _ASSIGN_RE: Final[re.Pattern[str]] = re.compile(
 #: A level word at the very start, optionally behind a PRI: ``E 10:00:00 ...``.
 _LEADING_SINGLE_RE: Final[re.Pattern[str]] = re.compile(r"^\s*(?:<\d{1,3}>\s*)?([EWD])\s")
 
+#: Android logcat: ``MM-DD HH:MM:SS.mmm PID TID L Tag: msg``. The level is the
+#: single letter that follows the timestamp, PID and TID, so it is anchored to
+#: that exact position; a lone letter anywhere else in a line is never a level.
+_LOGCAT_RE: Final[re.Pattern[str]] = re.compile(
+    r"^\s*\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+\d+\s+([VDIWEAF])\s"
+)
+_LOGCAT_LEVELS: Final[dict[str, str]] = {
+    "V": "DEBUG",
+    "D": "DEBUG",
+    "I": "INFO",
+    "W": "WARN",
+    "E": "ERROR",
+    "F": "CRITICAL",
+    "A": "CRITICAL",
+}
+
 #: PRI number -> normalised level (``n % 8``; the facility is the quotient).
 _PRI_LEVELS: Final[dict[int, str]] = {
     0: "CRITICAL",
@@ -102,6 +118,10 @@ def extract_level(text: str | None) -> str | None:
     if pri is not None:
         priority = int(pri.group(1)) % 8
         return _PRI_LEVELS.get(priority)
+
+    logcat = _LOGCAT_RE.match(text)
+    if logcat is not None:
+        return _LOGCAT_LEVELS.get(logcat.group(1).upper())
 
     match = _WORD_RE.search(text)
     if match is not None:

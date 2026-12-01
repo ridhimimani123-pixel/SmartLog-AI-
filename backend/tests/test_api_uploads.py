@@ -160,6 +160,26 @@ def test_upload_batches_one_incident_for_one_burst(client, auth_headers) -> None
     assert login[0]["window_start"].startswith("2026-06-14T15:16:01")
 
 
+def test_info_and_debug_only_batch_creates_no_incidents(client, auth_headers) -> None:
+    letters = ["I", "V", "D", "I", "D", "V", "I", "D"]
+    lines = "\n".join(
+        f"03-17 16:14:{i:02d}.294 {1700 + i} {1800 + i} {letter} "
+        f"DisplayPowerController: routine refresh step {i}"
+        for i, letter in enumerate(letters)
+    )
+    response = client.post(
+        "/api/v1/uploads",
+        files={"file": ("logcat_info.log", lines + "\n", "text/plain")},
+        headers=auth_headers["analyst"],
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["rows_ok"] == len(letters)
+    incidents = client.get(
+        "/api/v1/incidents", params={"size": 50}, headers=auth_headers["viewer"]
+    ).json()["items"]
+    assert incidents == []
+
+
 def test_upload_rejects_unsupported_extension(client, auth_headers) -> None:
     response = client.post(
         "/api/v1/uploads",

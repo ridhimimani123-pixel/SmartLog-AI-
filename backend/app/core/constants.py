@@ -103,6 +103,11 @@ OOD_ABSTAIN_RISK: Final[float] = 0.75
 ABSTAIN_PROBABILITY: Final[float] = 0.35
 OOD_ABSTAIN_PROBABILITY: Final[float] = 0.60
 
+#: How sure the model must be for its category to outrank the line's own level.
+#: Above :data:`ABSTAIN_PROBABILITY` but below this, a declared level still
+#: decides the bucket, because a weak model guess is not an answer.
+MODEL_DECISION_PROBABILITY: Final[float] = 0.65
+
 #: Stage 4 can never be auto-handled.
 LLM_MAX_BAND: Final[str] = "medium"
 

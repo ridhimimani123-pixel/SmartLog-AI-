@@ -22,6 +22,19 @@ SIMILARITY_FLOOR = 0.55
 MERGE_TOLERANCE = timedelta(minutes=15)
 #: Routine activity never deserves an incident, however many lines it has.
 ROUTINE_CATEGORIES = frozenset({UNKNOWN_CATEGORY, "user_action"})
+#: Levels that are routine by definition, whatever severity was derived for them.
+ROUTINE_LEVELS = frozenset({"DEBUG", "INFO"})
+
+
+def _deserves_incident(log: Log, prediction: Prediction) -> bool:
+    """Only Medium and above belong in an incident.
+
+    A Low-severity prediction, or a line whose own level says DEBUG/INFO, is
+    routine activity; it must neither open a new incident nor extend one.
+    """
+    if SEVERITY_RANK.get(prediction.severity, 0) < SEVERITY_RANK["Medium"]:
+        return False
+    return (log.level or "").upper() not in ROUTINE_LEVELS
 
 
 def next_code(db: Session) -> str:
@@ -231,7 +244,13 @@ def _merge_incident(
             select(IncidentLog.log_id).where(IncidentLog.incident_id == incident.id)
         ).all()
     }
-    added = [log for log in logs if log.id not in attached]
+    added = [
+        log
+        for log in logs
+        if log.id not in attached
+        and log.id in predictions
+        and _deserves_incident(log, predictions[log.id])
+    ]
     if not added:
         return incident
     for log in added:
@@ -303,6 +322,8 @@ def correlate_recent(
 
     groups: dict[tuple[str, str], list[tuple[Log, Prediction]]] = defaultdict(list)
     for log, prediction in rows:
+        if not _deserves_incident(log, prediction):
+            continue
         groups[(prediction.category, log.service or "unknown")].append((log, prediction))
 
     candidates: list[tuple[str, str, list[tuple[Log, Prediction]]]] = []

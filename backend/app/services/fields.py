@@ -71,6 +71,10 @@ _NOT_A_PROGRAM = frozenset(
     }
 )
 
+#: Android logcat: ``MM-DD HH:MM:SS.mmm PID TID L Tag: msg``. The tag before the
+#: colon is the program name, exactly like ``prog:`` in the other dialects.
+_LOGCAT_RE = re.compile(r"^\s*\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+\d+\s+[VDIWEAF]\s+([^\s:]+):")
+
 #: ``foo (4).log`` -> ``foo``; the suffix is a browser duplicate marker, not a name.
 _DUPLICATE_SUFFIX_RE = re.compile(r"\s*\(\d+\)\s*$")
 
@@ -84,6 +88,9 @@ def extract_service(text: str | None) -> str | None:
     """
     if not text:
         return None
+    logcat = _LOGCAT_RE.match(text)
+    if logcat is not None:
+        return logcat.group(1)
     for match in _PROGRAM_RE.finditer(text):
         name = match.group(1)
         if name.lower() in _NOT_A_PROGRAM:
