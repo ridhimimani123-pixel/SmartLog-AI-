@@ -204,6 +204,25 @@ def _batch_cluster_label(result: Any) -> int | None:
     return int(label) if label is not None else None
 
 
+def cluster_abstained_vectors(
+    vectors: list[np.ndarray] | np.ndarray, *, eps: float, min_samples: int
+) -> list[int]:
+    """Cosine DBSCAN over abstained embeddings; one label per vector (-1 = noise).
+
+    Shared by the ingest batch stage and ``tools/backfill_dbscan.py`` so both use
+    exactly the same metric, eps and min_samples. Nothing is padded or seeded:
+    below ``min_samples`` every point is noise by definition and comes back -1.
+    """
+    matrix = np.asarray(vectors, dtype=np.float32)
+    if matrix.ndim != 2 or len(matrix) < max(2, min_samples):
+        return [-1] * len(matrix)
+
+    from sklearn.cluster import DBSCAN
+
+    labels = DBSCAN(eps=eps, min_samples=min_samples, metric="cosine").fit_predict(matrix)
+    return [int(label) for label in labels.tolist()]
+
+
 def _cluster_abstained_templates(
     results: dict[tuple[str, str], Any | None],
     line_keys: list[tuple[str, str]],
@@ -240,14 +259,9 @@ def _cluster_abstained_templates(
         # DBSCAN can only return noise below min_samples, so skip the fit.
         return 0
 
-    from sklearn.cluster import DBSCAN
-
     started = time.perf_counter()
-    labels = DBSCAN(eps=eps, min_samples=min_samples, metric="cosine").fit_predict(
-        np.vstack(rows)
-    )
+    label_list = cluster_abstained_vectors(rows, eps=eps, min_samples=min_samples)
     fit_ms = (time.perf_counter() - started) * 1000
-    label_list = [int(label) for label in labels.tolist()]
     sizes: dict[int, int] = {}
     for label in label_list:
         if label != -1:
