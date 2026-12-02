@@ -60,18 +60,16 @@ def test_chat_reports_missing_llm_configuration(client, auth_headers) -> None:
     assert config.status_code == 200, config.text
     assert config.json() == {"configured": False, "provider": None, "message": NOT_CONFIGURED}
 
+    # Without an LLM the endpoint still answers from stored incidents.
     response = client.post(
         "/api/v1/chat",
         json={"message": "What incidents are open right now?"},
         headers=auth_headers["analyst"],
     )
-    assert response.status_code == 503, response.text
-    assert response.json()["detail"] == NOT_CONFIGURED
-
-    # A question that cannot be answered must not create a half-empty session.
-    sessions = client.get("/api/v1/chat/sessions", headers=auth_headers["analyst"])
-    assert sessions.status_code == 200
-    assert sessions.json()["items"] == []
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["provider"] == "rule_based"
+    assert body["answer"]
 
 
 def test_chat_is_grounded_and_persisted(client, auth_headers, monkeypatch) -> None:

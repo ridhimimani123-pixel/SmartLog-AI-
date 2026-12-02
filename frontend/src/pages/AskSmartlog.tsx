@@ -154,23 +154,14 @@ export default function AskSmartlog() {
           <p className="text-[11px] font-semibold tracking-[0.18em] text-brand uppercase">Assistant</p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-fg sm:text-3xl">Ask SmartLog</h1>
           <p className="mt-2 max-w-3xl text-sm text-muted">
-            Answers are grounded in the incidents stored in this database and cite their real codes. The assistant is
-            enabled by a configured LLM and never invents an incident; if the data cannot answer, it says so.
+            Answers come from rule-based search over the incidents stored in this database; no LLM is required. Real
+            incident codes are cited, and if the data cannot answer, the assistant says so.
           </p>
         </div>
         <Button size="sm" variant="secondary" leftIcon={<MessageSquarePlus className="size-3.5" />} onClick={startNew}>
           New conversation
         </Button>
       </div>
-
-      {config.data && !config.data.configured && (
-        <Card className="border-amber-500/30">
-          <CardBody className="flex flex-wrap items-center gap-3 text-xs text-amber-300">
-            <AlertTriangle className="size-4 shrink-0" />
-            <span className="min-w-0 flex-1">{config.data.message}</span>
-          </CardBody>
-        </Card>
-      )}
 
       {error && (
         <Card className="border-rose-500/30">

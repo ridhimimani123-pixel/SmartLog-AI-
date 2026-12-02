@@ -11,6 +11,7 @@ from app.api.deps import get_current_user, get_db, get_settings
 from app.core.config import Settings
 from app.db.models import ChatMessage, ChatSession, Incident, User
 from app.schemas import ChatIn
+from app.services.chat import rule_based_answer
 from app.services.llm import NOT_CONFIGURED_MESSAGE, get_provider, log_llm_call
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -71,8 +72,6 @@ def chat(
     user: User = Depends(get_current_user),
 ) -> dict:
     provider = get_provider(settings)
-    if provider is None:
-        raise HTTPException(status_code=503, detail=NOT_CONFIGURED_MESSAGE)
 
     if payload.session_id is not None:
         session = db.get(ChatSession, payload.session_id)
@@ -87,20 +86,23 @@ def chat(
     db.flush()
 
     started = time.perf_counter()
-    total_available = None
-    if "open" in payload.message.lower():
-        total_available = int(
-            db.execute(
-                select(func.count(Incident.id)).where(Incident.status == "open")
-            ).scalar_one()
-        )
-    try:
-        answer = provider.chat_answer(
-            payload.message, _incident_context(db, payload.message), total_available=total_available
-        )
-    except Exception as exc:  # noqa: BLE001 - report provider failures as errors, never canned text
-        db.rollback()
-        raise HTTPException(status_code=502, detail=f"LLM provider failed: {exc}") from exc
+    if provider is None:
+        answer = rule_based_answer(db, payload.message)
+    else:
+        total_available = None
+        if "open" in payload.message.lower():
+            total_available = int(
+                db.execute(
+                    select(func.count(Incident.id)).where(Incident.status == "open")
+                ).scalar_one()
+            )
+        try:
+            answer = provider.chat_answer(
+                payload.message, _incident_context(db, payload.message), total_available=total_available
+            )
+        except Exception as exc:  # noqa: BLE001 - report provider failures as errors, never canned text
+            db.rollback()
+            raise HTTPException(status_code=502, detail=f"LLM provider failed: {exc}") from exc
     answer.latency_ms = (time.perf_counter() - started) * 1000
 
     message = ChatMessage(
