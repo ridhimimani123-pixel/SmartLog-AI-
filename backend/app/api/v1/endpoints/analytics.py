@@ -1,18 +1,33 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from sqlalchemy import case, func, select
+from sqlalchemy import Integer, case, func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_current_user, get_db, get_settings
+from app.core.config import Settings
 from app.db.models import Alert, Incident, Log, Prediction, System, User, utcnow
+from app.services.llm import get_provider
 from app.services.pdf import daily_pdf as render_daily_pdf
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
+
+#: Bucket widths accepted by ``/timeseries``. ``1h`` is the default and keeps the
+#: original hourly payload for clients that do not pass ``bucket``.
+BUCKET_SECONDS = {"15m": 15 * 60, "1h": 60 * 60, "1d": 24 * 60 * 60}
+
+
+def _bucket_label(slot: int, bucket: str) -> str:
+    """Render a slot index back to the naive-UTC timestamp the frontend parses."""
+    started = datetime.fromtimestamp(slot * BUCKET_SECONDS[bucket], tz=timezone.utc)
+    if bucket == "1d":
+        return started.strftime("%Y-%m-%dT00:00:00")
+    return started.strftime("%Y-%m-%dT%H:%M:00")
 
 
 @router.get("/overview")
@@ -87,28 +102,40 @@ def overview(
 @router.get("/timeseries")
 def timeseries(
     hours: int = Query(24, ge=1, le=24 * 30),
+    bucket: Literal["15m", "1h", "1d"] = Query("1h"),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ) -> dict:
+    """Classification volume in ``hours``, grouped into ``bucket``-wide slots.
+
+    Only slots that contain logs are returned: the series is never padded, so the
+    counts always sum to the window's log count. ``1h`` is the default and keeps
+    the original hourly buckets for callers that do not pass ``bucket``.
+    """
     since = utcnow() - timedelta(hours=hours)
-    bucket = func.strftime("%Y-%m-%dT%H:00:00", Log.created_at)
+    seconds = BUCKET_SECONDS[bucket]
+    # strftime('%s') is epoch seconds in UTC, so integer-dividing it by the slot
+    # width groups rows the same way for every bucket size.
+    epoch = func.cast(func.strftime("%s", Log.created_at), Integer)
+    slot = func.cast(epoch / seconds, Integer).label("slot")
     rows = db.execute(
         select(
-            bucket.label("bucket"),
+            slot,
             func.count(Log.id),
             func.avg(Prediction.confidence),
             func.sum(case((Prediction.severity == "Critical", 1), else_=0)),
         )
         .join(Prediction, Prediction.log_id == Log.id)
         .where(Log.created_at >= since)
-        .group_by("bucket")
-        .order_by("bucket")
+        .group_by("slot")
+        .order_by("slot")
     ).all()
     return {
         "hours": hours,
+        "bucket": bucket,
         "points": [
             {
-                "bucket": row[0],
+                "bucket": _bucket_label(int(row[0]), bucket),
                 "count": int(row[1]),
                 "avg_confidence": round(float(row[2] or 0.0), 2),
                 "critical": int(row[3] or 0),
@@ -246,6 +273,7 @@ def severity(
 def pipeline_stages(
     hours: int = Query(24 * 7, ge=1, le=24 * 30),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
     _: User = Depends(get_current_user),
 ) -> dict:
     since = utcnow() - timedelta(hours=hours)
@@ -258,7 +286,11 @@ def pipeline_stages(
     counts = {stage: int(count) for stage, count in rows}
     return {
         "hours": hours,
+        # Every stage is always listed, including the ones with no rows in range.
         "items": [{"stage": stage, "count": counts.get(stage, 0)} for stage in ("rule", "model", "llm", "abstain", "dbscan")],
+        # ``llm`` can only count rows when a provider is configured; the chart
+        # says so instead of rendering the stage as broken.
+        "llm_configured": get_provider(settings) is not None,
     }
 
 

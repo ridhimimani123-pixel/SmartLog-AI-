@@ -151,6 +151,8 @@ class Prediction(Base):
     token_contributions: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     similar_logs: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     cluster_id: Mapped[int | None] = mapped_column(ForeignKey("clusters.id", ondelete="SET NULL"))
+    # DBSCAN label assigned to this line by its ingest batch (None = not clustered).
+    cluster_label: Mapped[int | None] = mapped_column(Integer)
     llm: Mapped[str | None] = mapped_column(Text)
     severity_unconfirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     latency_ms: Mapped[float] = mapped_column(Float, nullable=False)

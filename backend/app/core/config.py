@@ -71,6 +71,11 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
 
+    # Stage-3 batch clustering: cosine DBSCAN over the embeddings of the lines a
+    # batch would otherwise leave abstained (Unknown Anomaly).
+    dbscan_eps: float = 0.25
+    dbscan_min_samples: int = 5
+
     @field_validator("secret_key")
     @classmethod
     def _validate_secret_key(cls, v: str) -> str:

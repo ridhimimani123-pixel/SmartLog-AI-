@@ -150,7 +150,13 @@ def _process(app, upload_id: int, lines: list[str]) -> None:
         timestamps = [parse_log_timestamp(line) for line in lines]
         system_name = system_name_from_filename(upload.filename)
         stage = time.perf_counter()
-        classified, _templates = classify_lines_batch(app.state.pipeline, lines, levels)
+        classified, _templates = classify_lines_batch(
+            app.state.pipeline,
+            lines,
+            levels,
+            dbscan_eps=app.state.settings.dbscan_eps,
+            dbscan_min_samples=app.state.settings.dbscan_min_samples,
+        )
         timings["classify_ms"] = (time.perf_counter() - stage) * 1000
 
         rows = [

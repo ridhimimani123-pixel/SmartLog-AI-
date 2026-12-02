@@ -225,7 +225,14 @@ def ingest(
     timings: dict[str, float] = {}
 
     stage = time.perf_counter()
-    classified, template_count = classify_lines_batch(pipeline, lines, levels)
+    settings = request.app.state.settings
+    classified, template_count = classify_lines_batch(
+        pipeline,
+        lines,
+        levels,
+        dbscan_eps=settings.dbscan_eps,
+        dbscan_min_samples=settings.dbscan_min_samples,
+    )
     timings["classify_ms"] = (time.perf_counter() - stage) * 1000
     rows = [
         (line, level, timestamp, result)

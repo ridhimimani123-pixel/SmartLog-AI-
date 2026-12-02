@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import json
+import time
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
+import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.avatar import avatar_color
+from app.core.config import get_settings
 from app.db.models import Log, ModelRun, Prediction, System, utcnow
+from app.ml.pipeline import StageTrace
 from app.ml.preprocess import preprocess
 from app.realtime import emit
 
@@ -110,6 +115,7 @@ def _build_prediction(result: Any, log_id: int, *, model_run_id: int | None) -> 
         ood_distance=float(result.ood_distance),
         ood_risk=float(result.ood_risk),
         stage_used=result.stage_used,
+        cluster_label=_batch_cluster_label(result),
         rule_id=(result.rule or {}).get("rule_id"),
         stage_trail=json.dumps([item.to_dict() for item in result.trail]),
         token_contributions=json.dumps(_token_contributions(result)),
@@ -190,10 +196,103 @@ def store_result(
     return log, prediction
 
 
+def _batch_cluster_label(result: Any) -> int | None:
+    """The DBSCAN label this line's ingest batch assigned, if any."""
+    if getattr(result, "stage_used", None) != "dbscan":
+        return None
+    label = (getattr(result, "cluster", None) or {}).get("cluster_id")
+    return int(label) if label is not None else None
+
+
+def _cluster_abstained_templates(
+    results: dict[tuple[str, str], Any | None],
+    line_keys: list[tuple[str, str]],
+    vectors: dict[tuple[str, str], Any],
+    *,
+    eps: float,
+    min_samples: int,
+) -> int:
+    """Run one DBSCAN over the batch's abstained lines and relabel its clusters.
+
+    Only lines the pipeline left at ``stage_used == "abstain"`` are candidates:
+    rule, model, level and LLM decisions are never revisited. Points in a dense
+    cluster (label != -1) keep the Unknown Anomaly category and move to
+    ``stage_used = "dbscan"``; noise points stay abstained, so nothing is
+    invented. Returns the number of distinct templates that were assigned.
+
+    Duplicate lines each contribute their template's vector, so a burst of the
+    same unknown line counts towards a cluster exactly as it appears in the file.
+    """
+    if min_samples < 2:
+        return 0
+    keys: list[tuple[str, str]] = []
+    rows: list[np.ndarray] = []
+    for key in line_keys:
+        result = results.get(key)
+        if result is None or getattr(result, "stage_used", None) != "abstain":
+            continue
+        vector = vectors.get(key)
+        if vector is None:
+            continue
+        keys.append(key)
+        rows.append(np.asarray(vector, dtype=np.float32).reshape(-1))
+    if len(rows) < min_samples:
+        # DBSCAN can only return noise below min_samples, so skip the fit.
+        return 0
+
+    from sklearn.cluster import DBSCAN
+
+    started = time.perf_counter()
+    labels = DBSCAN(eps=eps, min_samples=min_samples, metric="cosine").fit_predict(
+        np.vstack(rows)
+    )
+    fit_ms = (time.perf_counter() - started) * 1000
+    label_list = [int(label) for label in labels.tolist()]
+    sizes: dict[int, int] = {}
+    for label in label_list:
+        if label != -1:
+            sizes[label] = sizes.get(label, 0) + 1
+
+    assigned: set[tuple[str, str]] = set()
+    for key, label in zip(keys, label_list):
+        if label == -1 or key in assigned:
+            continue
+        result = results.get(key)
+        if result is None or getattr(result, "stage_used", None) != "abstain":
+            continue
+        assigned.add(key)
+        results[key] = replace(
+            result,
+            stage_used="dbscan",
+            cluster={
+                "cluster_id": label,
+                "is_noise": False,
+                "distance": None,
+                "source": "batch_dbscan",
+            },
+            trail=result.trail
+            + (
+                StageTrace(
+                    "stage3",
+                    "DBSCAN (batch)",
+                    "assigned",
+                    f"cluster {label} from {sizes.get(label, 0)} abstained lines in "
+                    f"this batch (cosine, eps={eps:g}, min_samples={min_samples}); "
+                    f"fit {fit_ms:.1f} ms for {len(rows)} points",
+                    0.0,
+                ),
+            ),
+        )
+    return len(assigned)
+
+
 def classify_lines_batch(
     pipeline,
     lines: list[str],
     levels: list[str | None],
+    *,
+    dbscan_eps: float | None = None,
+    dbscan_min_samples: int | None = None,
 ) -> tuple[list[Any | None], int]:
     """Classify each distinct (normalized template, level) once and map back.
 
@@ -201,6 +300,9 @@ def classify_lines_batch(
     the embeddings are encoded in one batched call, only those templates run
     through the pipeline, and the per-line results are the same because the
     pipeline is deterministic for identical normalized text.
+
+    After the per-line decisions, one DBSCAN pass over the batch's abstained
+    lines clusters what the pipeline could not answer (stage 3).
     """
     keys = [preprocess(line).normalized for line in lines]
     first_index: dict[tuple[str, str], int] = {}
@@ -216,14 +318,30 @@ def classify_lines_batch(
             vectors = None
 
     results: dict[tuple[str, str], Any | None] = {}
+    template_vectors: dict[tuple[str, str], Any] = {}
     for position, ((key, level), index) in enumerate(templates):
         kwargs: dict[str, Any] = {"level": level, "explain": False}
         if vectors is not None:
             kwargs["vector"] = vectors[position]
+            template_vectors[(key, level)] = vectors[position]
         try:
             results[(key, level)] = pipeline.classify(lines[index], **kwargs)
         except Exception:  # noqa: BLE001 - one bad template must not lose the batch
             results[(key, level)] = None
+
+    if template_vectors and results:
+        settings = get_settings()
+        _cluster_abstained_templates(
+            results,
+            [(key, level) for key, level in zip(keys, levels)],
+            template_vectors,
+            eps=float(settings.dbscan_eps if dbscan_eps is None else dbscan_eps),
+            min_samples=int(
+                settings.dbscan_min_samples
+                if dbscan_min_samples is None
+                else dbscan_min_samples
+            ),
+        )
     return [results[(key, level)] for key, level in zip(keys, levels)], len(templates)
 
 

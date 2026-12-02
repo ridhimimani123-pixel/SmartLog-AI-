@@ -51,6 +51,18 @@ def apply_schema_updates(engine: Engine) -> None:
                 )
             )
     _allow_null_log_level(engine, tables)
+    _add_prediction_cluster_label(engine, tables)
+
+
+def _add_prediction_cluster_label(engine: Engine, tables: set[str]) -> None:
+    """Add ``predictions.cluster_label`` to databases created before stage 3."""
+    if "predictions" not in tables:
+        return
+    columns = {column["name"] for column in inspect(engine).get_columns("predictions")}
+    if "cluster_label" in columns:
+        return
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE predictions ADD COLUMN cluster_label INTEGER"))
 
 
 def _allow_null_log_level(engine: Engine, tables: set[str]) -> None:

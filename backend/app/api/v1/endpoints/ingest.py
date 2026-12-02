@@ -169,7 +169,13 @@ async def ingest(
     # that declares no level keeps ``None`` (never a fabricated INFO/ERROR).
     levels: list[str | None] = [extract_level(line) for line in filtered]
     timestamps = [parse_log_timestamp(line) for line in filtered]
-    classified, _template_count = classify_lines_batch(pipeline, filtered, levels)
+    classified, _template_count = classify_lines_batch(
+        pipeline,
+        filtered,
+        levels,
+        dbscan_eps=settings.dbscan_eps,
+        dbscan_min_samples=settings.dbscan_min_samples,
+    )
 
     # ---- Persist using the shared store_result ---------------------------
     upload_id: int | None = None

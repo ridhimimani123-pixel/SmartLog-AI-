@@ -122,6 +122,40 @@ def test_severity_guard_caps_critical_on_low_confidence() -> None:
     assert unconfirmed is True
 
 
+def test_batch_dbscan_clusters_only_abstained_lines(tiny_pipeline: HybridPipeline) -> None:
+    from app.services.ingest import classify_lines_batch
+
+    unknown = "zqx wvu tsr plok mno"
+    lines = (
+        ["deadlock detected while updating invoice rows"] * 3
+        + ["user session opened for alice"] * 2
+        + [unknown] * 6
+    )
+    results, _templates = classify_lines_batch(
+        tiny_pipeline, lines, [None] * len(lines), dbscan_eps=0.25, dbscan_min_samples=5
+    )
+
+    rule_rows = [result for result in results if result.rule is not None]
+    assert rule_rows and all(result.stage_used == "rule" for result in rule_rows)
+
+    clustered = [result for result in results if result.stage_used == "dbscan"]
+    assert clustered, "a repeated unknown line should form a dense cluster"
+    for result in clustered:
+        assert result.category == UNKNOWN_CATEGORY
+        assert result.abstained is True
+        assert result.cluster is not None
+        assert result.cluster["cluster_id"] != -1
+        assert result.cluster["source"] == "batch_dbscan"
+        assert any(trace.name == "DBSCAN (batch)" for trace in result.trail)
+    # One template, one deterministic label: nothing is assigned at random.
+    assert len({result.cluster["cluster_id"] for result in clustered}) == 1
+
+    # A one-off unknown line is noise, so it stays abstained.
+    single, _ = classify_lines_batch(tiny_pipeline, [unknown], [None], dbscan_min_samples=5)
+    assert single[0].stage_used == "abstain"
+    assert single[0].cluster is None
+
+
 def test_result_is_immutable(tiny_pipeline: HybridPipeline) -> None:
     result = tiny_pipeline.classify("apifault upstream failure", level="ERROR")
     with pytest.raises(Exception):
