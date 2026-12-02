@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import func, select
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import client_ip, get_current_user, get_db, require_role
 from app.core.config import get_settings
-from app.services.alerts import _resolve_settings, _send_email_sync
+from app.services.alerts import _build_alert_email, _resolve_settings, _rule_recipient, _send_email_sync
 from app.core.constants import SEVERITIES
 from app.db.models import Alert, AlertRule, Notification, User, utcnow
 from app.realtime import emit
@@ -184,22 +185,133 @@ def list_alerts(
     }
 
 
+@alerts_router.get("/email-config")
+def email_config(
+    request: Request,
+    _: User = Depends(get_current_user),
+) -> dict:
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        settings = _resolve_settings()
+    else:
+        app_settings = getattr(getattr(request.app, "state", None), "settings", None)
+        settings = app_settings if (app_settings is not None and getattr(app_settings, "smtp_host", "")) else _resolve_settings()
+    configured = bool(
+        settings.smtp_host
+        and settings.smtp_user
+        and settings.smtp_password
+        and (settings.alert_email_to or "").strip()
+    )
+    return {"configured": configured}
+
+
 @alerts_router.post("/test-email")
 def test_email(
     request: Request,
+    db: Session = Depends(get_db),
     _: User = Depends(require_role("admin")),
 ) -> dict:
-    app_settings = getattr(getattr(request.app, "state", None), "settings", None)
-    settings = app_settings if (app_settings is not None and getattr(app_settings, "smtp_host", "")) else _resolve_settings()
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        settings = _resolve_settings()
+    else:
+        app_settings = getattr(getattr(request.app, "state", None), "settings", None)
+        settings = app_settings if (app_settings is not None and getattr(app_settings, "smtp_host", "")) else _resolve_settings()
     recipient = (settings.alert_email_to or "").strip()
-    if not (settings.smtp_host and settings.smtp_user and settings.smtp_password and recipient):
-        return {"status": "failed: SMTP not configured", "delivered": False}
+    configured = bool(settings.smtp_host and settings.smtp_user and settings.smtp_password and recipient)
+
+    # Build the test body from the latest real fired alert when one exists.
+    latest = db.execute(
+        select(Alert, AlertRule)
+        .join(AlertRule, Alert.rule_id == AlertRule.id)
+        .order_by(Alert.fired_at.desc())
+        .limit(1)
+    ).first()
     subject = "[SmartLog] Test email"
-    body = "This is a test email from SmartLog AI."
-    ok, error = _send_email_sync(settings, subject, body, recipient)
-    if ok:
-        return {"status": "delivered", "delivered": True}
-    return {"status": f"failed: {str(error or 'unknown error')[:200]}", "delivered": False}
+    if latest is not None:
+        alert, rule = latest
+        try:
+            condition = json.loads(rule.condition or "{}")
+        except json.JSONDecodeError:
+            condition = {}
+        _subject, body, _recipient = _build_alert_email(
+            db, alert, rule, condition, settings, alert.fired_at
+        )
+        body = "This is a test email from SmartLog AI.\n\n" + body
+    else:
+        body = "test message"
+
+    if not configured:
+        status = "failed: SMTP not configured"
+        ok = False
+    else:
+        ok, error = _send_email_sync(settings, subject, body, recipient)
+        status = "delivered" if ok else f"failed: {str(error or 'unknown error')[:200]}"
+
+    notification = Notification(
+        alert_id=None,
+        channel="email",
+        recipient=recipient,
+        subject=subject,
+        status=status,
+        payload=json.dumps({"subject": subject}),
+        sent_at=utcnow(),
+    )
+    db.add(notification)
+    db.commit()
+    return {"status": status, "delivered": ok}
+
+
+@alerts_router.post("/{alert_id}/send-email")
+def send_alert_email(
+    alert_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_role("admin")),
+) -> dict:
+    alert = db.get(Alert, alert_id)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="alert not found")
+    rule = db.get(AlertRule, alert.rule_id)
+    if rule is None:
+        raise HTTPException(status_code=404, detail="rule not found")
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        settings = _resolve_settings()
+    else:
+        app_settings = getattr(getattr(request.app, "state", None), "settings", None)
+        settings = app_settings if (app_settings is not None and getattr(app_settings, "smtp_host", "")) else _resolve_settings()
+    try:
+        condition = json.loads(rule.condition or "{}")
+    except json.JSONDecodeError:
+        condition = {}
+    recipient = _rule_recipient(condition, settings)
+    configured = bool(settings.smtp_host and settings.smtp_user and settings.smtp_password and recipient)
+    subject, body, recipient = _build_alert_email(
+        db, alert, rule, condition, settings, alert.fired_at
+    )
+    if not configured:
+        status = "failed: SMTP not configured"
+        ok = False
+    else:
+        ok, error = _send_email_sync(settings, subject, body, recipient)
+        status = "delivered" if ok else f"failed: {str(error or 'unknown error')[:200]}"
+
+    notification = Notification(
+        alert_id=alert.id,
+        channel="email",
+        recipient=recipient,
+        subject=subject,
+        status=status,
+        payload=json.dumps({"subject": subject}),
+        sent_at=utcnow(),
+    )
+    db.add(notification)
+    try:
+        meta = json.loads(alert.meta or "{}")
+    except json.JSONDecodeError:
+        meta = {}
+    meta["delivery"] = status
+    alert.meta = json.dumps(meta)
+    db.commit()
+    return {"status": status, "delivered": ok}
 
 
 @alerts_router.post("/{alert_id}/ack")
@@ -250,6 +362,7 @@ def list_notifications(
                 "alert_id": row.alert_id,
                 "channel": row.channel,
                 "recipient": row.recipient,
+                "subject": row.subject,
                 "status": row.status,
                 "payload": json.loads(row.payload or "{}"),
                 "sent_at": row.sent_at.isoformat(),

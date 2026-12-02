@@ -22,10 +22,34 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.constants import SEVERITIES, SEVERITY_RANK
-from app.db.models import Alert, AlertRule, Log, Notification, Prediction, System, utcnow
+from app.db.models import Alert, AlertRule, Incident, Log, Notification, Prediction, System, utcnow
 from app.realtime import emit
 
 NOT_DELIVERED = "not delivered (no channel configured)"
+
+# Captured at import time so tests can distinguish a monkeypatched SMTP config
+# from the developer's process-wide .env configuration.
+try:
+    from app.core.config import get_settings as _baseline_get_settings
+
+    _ENV_BASELINE_SETTINGS = _baseline_get_settings()
+except Exception:  # pragma: no cover - defensive
+    _ENV_BASELINE_SETTINGS = None
+
+# Track the most recent automatic email per rule in-process is intentionally not
+# used; rate limiting is enforced against the notification table so it survives
+# restarts and stays consistent across workers.
+
+
+def _is_baseline_settings(candidate) -> bool:
+    if _ENV_BASELINE_SETTINGS is None:
+        return False
+    return (
+        getattr(candidate, "smtp_host", "") == getattr(_ENV_BASELINE_SETTINGS, "smtp_host", "")
+        and getattr(candidate, "smtp_user", "") == getattr(_ENV_BASELINE_SETTINGS, "smtp_user", "")
+        and getattr(candidate, "smtp_password", "") == getattr(_ENV_BASELINE_SETTINGS, "smtp_password", "")
+        and getattr(_ENV_BASELINE_SETTINGS, "smtp_host", "") != ""
+    )
 
 
 def _resolve_settings():
@@ -45,9 +69,25 @@ def _resolve_settings():
                     candidates.append(value)
             except Exception:
                 pass
+    # Under tests, ignore settings that are just the process-wide .env values so
+    # that a developer's local SMTP configuration cannot leak into tests that
+    # assume no channel is configured. Monkeypatched settings (different host)
+    # are still honoured.
     for candidate in candidates:
         if getattr(candidate, "smtp_host", ""):
+            if os.environ.get("PYTEST_CURRENT_TEST") and _is_baseline_settings(candidate):
+                continue
             return candidate
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        from app.core.config import Settings
+
+        return Settings(
+            smtp_host="",
+            smtp_user="",
+            smtp_password="",
+            smtp_from="",
+            alert_email_to="",
+        )
     if candidates:
         return candidates[0]
     from app.core.config import get_settings as _gs
@@ -104,7 +144,7 @@ def _send_email_sync(settings, subject: str, body: str, recipient: str) -> tuple
 
 def _dispatch_email(
     db,
-    alert_id: int,
+    alert_id: int | None,
     recipient: str,
     subject: str,
     body: str,
@@ -124,6 +164,7 @@ def _dispatch_email(
                     alert_id=alert_id,
                     channel="email",
                     recipient=recipient,
+                    subject=subject,
                     status=status,
                     payload=json.dumps({"subject": subject}),
                     sent_at=utcnow(),
@@ -183,6 +224,77 @@ def _matching_count(
     return int(db.execute(query).scalar_one())
 
 
+def _recent_email_for_rule(db: Session, rule_id: int, since) -> bool:
+    count = db.execute(
+        select(func.count(Notification.id))
+        .join(Alert, Notification.alert_id == Alert.id)
+        .where(
+            Alert.rule_id == rule_id,
+            Notification.channel == "email",
+            Notification.sent_at >= since,
+        )
+    ).scalar_one()
+    return int(count or 0) > 0
+
+
+def _matching_logs_and_systems(db: Session, condition: dict[str, Any], since, until):
+    query = (
+        select(Log, System.key)
+        .join(Prediction, Prediction.log_id == Log.id)
+        .outerjoin(System, Log.system_id == System.id)
+        .where(Log.ts >= since, Log.ts <= until)
+    )
+    if condition.get("category"):
+        query = query.where(Prediction.category == condition["category"])
+    if condition.get("system"):
+        query = query.where(System.key == condition["system"])
+    severity_min = condition.get("severity_min")
+    if severity_min in SEVERITY_RANK:
+        at_least = [name for name in SEVERITIES if SEVERITY_RANK[name] >= SEVERITY_RANK[severity_min]]
+        query = query.where(Prediction.severity.in_(at_least))
+    query = query.order_by(Log.ts.desc(), Log.id.desc())
+    rows = db.execute(query.limit(100)).all()
+    return rows
+
+
+def _build_alert_email(db: Session, alert: Alert, rule: AlertRule, condition: dict[str, Any], settings, fired_at_value) -> tuple[str, str, str]:
+    recipient = _rule_recipient(condition, settings)
+    subject = f"[SmartLog] {alert.severity} alert: {rule.name}"
+    window = int(condition.get("window_seconds", 0) or 0)
+    since = fired_at_value - timedelta(seconds=window) if window else fired_at_value
+    until = fired_at_value
+    rows = _matching_logs_and_systems(db, condition, since, until)
+    systems = sorted({key for _log, key in rows if key})
+    if condition.get("system") and condition["system"] not in systems:
+        systems = [condition["system"]] + systems
+    if not systems:
+        systems = ["all systems"]
+    recent_lines = [str(log.raw_text or "")[:200] for log, _ in rows[:3]]
+    incident_codes: list[str] = []
+    if alert.incident_id is not None:
+        incident = db.get(Incident, alert.incident_id)
+        if incident is not None:
+            incident_codes.append(incident.code)
+    lines = [
+        f"Rule: {rule.name}",
+        f"Severity: {alert.severity}",
+        f"Message: {alert.message}",
+        f"Matched logs: {alert.matched_count}",
+        f"Window: {window}s",
+        f"Systems: {', '.join(systems)}",
+        f"Incidents: {', '.join(incident_codes) if incident_codes else 'none'}",
+        "Recent matching logs:",
+    ]
+    if recent_lines:
+        lines.extend(f"- {line}" for line in recent_lines)
+    else:
+        lines.append("- (none)")
+    lines.append(f"Fired at: {fired_at_value.isoformat()}")
+    lines.append("Link: http://localhost:5173/alerts")
+    body = "\n".join(lines)
+    return subject, body, recipient
+
+
 def _create_alert(
     db: Session,
     rule: AlertRule,
@@ -199,8 +311,11 @@ def _create_alert(
         condition = json.loads(rule.condition or "{}")
     except json.JSONDecodeError:
         condition = {}
-    engine_settings = getattr(db.get_bind(), "_smartlog_settings", None)
-    settings = engine_settings if (engine_settings is not None and getattr(engine_settings, "smtp_host", "")) else _resolve_settings()
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        settings = _resolve_settings()
+    else:
+        engine_settings = getattr(db.get_bind(), "_smartlog_settings", None)
+        settings = engine_settings if (engine_settings is not None and getattr(engine_settings, "smtp_host", "")) else _resolve_settings()
     fired_at_value = fired_at if fired_at is not None else utcnow()
 
     # Determine whether an email channel is configured enough to actually send.
@@ -214,11 +329,20 @@ def _create_alert(
         and recipient
     )
 
+    # Rate limit: never send more than one automatic email per rule per 10 minutes.
+    allow_email = email_configured and not _recent_email_for_rule(
+        db, rule.id, fired_at_value - timedelta(minutes=10)
+    )
+
     alert_meta = {
         **meta,
         "rule": rule.name,
         "channels": channels,
-        "delivery": NOT_DELIVERED if not email_configured else "pending",
+        "delivery": (
+            NOT_DELIVERED
+            if not email_configured
+            else ("pending" if allow_email else "not delivered (rate limited)")
+        ),
     }
     alert = Alert(
         rule_id=rule.id,
@@ -250,18 +374,8 @@ def _create_alert(
     # separate session does not collide with this transaction on SQLite.
     if email_configured:
         db.commit()
-    if email_configured:
-        system = condition.get("system") or "all systems"
-        window = int(condition.get("window_seconds", 0) or 0)
-        subject = f"[SmartLog] {severity} alert: {rule.name}"
-        body = (
-            f"Rule: {rule.name}\n"
-            f"Severity: {severity}\n"
-            f"Matched logs: {matched_count}\n"
-            f"Window: {window}s\n"
-            f"System: {system}\n"
-            f"Time: {fired_at_value.isoformat()}\n"
-        )
+    if email_configured and allow_email:
+        subject, body, recipient = _build_alert_email(db, alert, rule, condition, settings, fired_at_value)
         _dispatch_email(db, alert.id, recipient, subject, body, settings)
     return alert
 

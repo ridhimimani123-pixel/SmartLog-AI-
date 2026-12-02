@@ -134,6 +134,12 @@ def api_app(tmp_path: Path, api_pipeline, project_root: Path):
         environment="test",
         rate_limit_per_minute=0,
         seed_on_startup=True,
+        smtp_host="",
+        smtp_port=587,
+        smtp_user="",
+        smtp_password="",
+        smtp_from="",
+        alert_email_to="",
     )
     return create_app(settings, pipeline=api_pipeline)
 

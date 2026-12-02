@@ -230,8 +230,22 @@ export default function Alerts() {
     onSuccess: (data) => {
       setNotice(`Test email: ${data.status}`)
       void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      void queryClient.invalidateQueries({ queryKey: ['alerts'] })
     },
     onError: (mutationError) => setError(apiErrorMessage(mutationError, 'Could not send test email.')),
+  })
+
+  const sendEmailMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const { data } = await api.post<{ status: string; delivered: boolean }>(`/alerts/${id}/send-email`)
+      return data
+    },
+    onSuccess: (data) => {
+      setNotice(`Email: ${data.status}`)
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      void queryClient.invalidateQueries({ queryKey: ['alerts'] })
+    },
+    onError: (mutationError) => setError(apiErrorMessage(mutationError, 'Could not send email.')),
   })
 
   const submitForm = () => {
@@ -280,11 +294,23 @@ export default function Alerts() {
 
   const ruleItems = rules.data?.items ?? []
   const alertItems = alerts.data?.items ?? []
+  const emailConfig = useQuery({
+    queryKey: ['alerts-email-config'],
+    queryFn: async () => {
+      const { data } = await api.get<{ configured: boolean }>('/alerts/email-config')
+      return data
+    },
+  })
+  const smtpConfigured = emailConfig.data?.configured ?? false
+
   const notificationItems = notifications.data?.items ?? []
 
   const channelCounts = useMemo(() => {
     const counts: Record<string, number> = {}
-    for (const item of notificationItems) counts[item.channel] = (counts[item.channel] ?? 0) + 1
+    for (const item of notificationItems) {
+      if (item.channel === 'email' && item.status !== 'delivered') continue
+      counts[item.channel] = (counts[item.channel] ?? 0) + 1
+    }
     return counts
   }, [notificationItems])
 
@@ -688,6 +714,16 @@ export default function Alerts() {
                           Incident #{alert.incident_id}
                         </a>
                       )}
+                      {isAdmin && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={sendEmailMutation.isPending && sendEmailMutation.variables === alert.id}
+                          onClick={() => sendEmailMutation.mutate(alert.id)}
+                        >
+                          Send email
+                        </Button>
+                      )}
                       {canWrite && alert.status !== 'acked' && (
                         <Button
                           variant="secondary"
@@ -714,7 +750,11 @@ export default function Alerts() {
                 <Send className="size-4 text-violet" /> Notifications
               </span>
             }
-            subtitle="No delivery channel is configured, so fired alerts record that status instead of sending."
+            subtitle={
+              smtpConfigured
+                ? 'Email delivery is configured (SMTP). Slack and PagerDuty are not connected.'
+                : 'No delivery channel is configured, so fired alerts record that status instead of sending.'
+            }
             action={
               <span className="font-mono text-[10px] text-muted">
                 {notifications.data?.total ?? 0} notification{(notifications.data?.total ?? 0) === 1 ? '' : 's'}
@@ -750,7 +790,11 @@ export default function Alerts() {
               <EmptyState
                 icon={<Send className="size-5" />}
                 title="No notifications recorded"
-                description="No delivery channel is configured. Fired alerts store the rule and the “not delivered (no channel configured)” status."
+                description={
+                  smtpConfigured
+                    ? 'No notifications have been recorded yet.'
+                    : 'No delivery channel is configured. Fired alerts store the rule and the “not delivered (no channel configured)” status.'
+                }
               />
             ) : (
               <ul className="max-h-[420px] space-y-2 overflow-y-auto">
@@ -759,13 +803,13 @@ export default function Alerts() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone="violet" className="normal-case">{CHANNEL_LABEL[item.channel as keyof typeof CHANNEL_LABEL]}</Badge>
                       <span className="text-[11px] font-semibold text-fg">{item.recipient}</span>
-                      <Badge tone="warning" className="normal-case">
+                      <Badge tone={item.status === 'delivered' ? 'success' : 'danger'} className="normal-case">
                         {item.status}
                       </Badge>
                       <span className="ml-auto text-[10px] text-muted">{formatDateTime(item.sent_at)}</span>
                     </div>
                     <p className="mt-1 text-[10px] text-muted">
-                      alert #{item.alert_id}
+                      {item.subject ? `${item.subject} · ` : ''}alert #{item.alert_id ?? '—'}
                       {typeof item.payload.message === 'string' ? ` · ${item.payload.message}` : ''}
                     </p>
                   </li>

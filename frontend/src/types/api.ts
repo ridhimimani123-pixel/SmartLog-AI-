@@ -177,9 +177,10 @@ export interface FiredAlert {
 
 export interface NotificationRecord {
   id: number
-  alert_id: number
+  alert_id: number | null
   channel: string
   recipient: string
+  subject?: string | null
   status: string
   payload: Record<string, unknown>
   sent_at: string
