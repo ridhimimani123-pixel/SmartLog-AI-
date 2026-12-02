@@ -7,6 +7,7 @@ Design rules:
   not a failure: Stage 2 handles everything the pack does not recognise.
 * Every rule carries a specificity so the decision table can let a high
   specificity rule override a weakly-confident model.
+  57 predefined rules
 """
 
 from __future__ import annotations
