@@ -76,6 +76,14 @@ class Settings(BaseSettings):
     dbscan_eps: float = 0.25
     dbscan_min_samples: int = 5
 
+    # Optional SMTP delivery for email alert channels. All default empty/unset.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    alert_email_to: str = ""
+
     @field_validator("secret_key")
     @classmethod
     def _validate_secret_key(cls, v: str) -> str:

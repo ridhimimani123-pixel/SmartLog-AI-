@@ -47,6 +47,7 @@ def create_app(settings: Settings | None = None, pipeline=None) -> socketio.ASGI
         engine = create_engine_for(settings.database_url)
         Base.metadata.create_all(engine)
         apply_schema_updates(engine)
+        engine._smartlog_settings = settings
         app.state.engine = engine
         app.state.sessionmaker = session_factory(engine)
 

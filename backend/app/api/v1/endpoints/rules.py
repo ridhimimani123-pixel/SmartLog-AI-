@@ -7,6 +7,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import client_ip, get_current_user, get_db, require_role
+from app.core.config import get_settings
+from app.services.alerts import _resolve_settings, _send_email_sync
 from app.core.constants import SEVERITIES
 from app.db.models import Alert, AlertRule, Notification, User, utcnow
 from app.realtime import emit
@@ -180,6 +182,24 @@ def list_alerts(
         "page": page,
         "size": size,
     }
+
+
+@alerts_router.post("/test-email")
+def test_email(
+    request: Request,
+    _: User = Depends(require_role("admin")),
+) -> dict:
+    app_settings = getattr(getattr(request.app, "state", None), "settings", None)
+    settings = app_settings if (app_settings is not None and getattr(app_settings, "smtp_host", "")) else _resolve_settings()
+    recipient = (settings.alert_email_to or "").strip()
+    if not (settings.smtp_host and settings.smtp_user and settings.smtp_password and recipient):
+        return {"status": "failed: SMTP not configured", "delivered": False}
+    subject = "[SmartLog] Test email"
+    body = "This is a test email from SmartLog AI."
+    ok, error = _send_email_sync(settings, subject, body, recipient)
+    if ok:
+        return {"status": "delivered", "delivered": True}
+    return {"status": f"failed: {str(error or 'unknown error')[:200]}", "delivered": False}
 
 
 @alerts_router.post("/{alert_id}/ack")

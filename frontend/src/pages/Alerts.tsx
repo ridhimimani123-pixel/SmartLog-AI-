@@ -221,6 +221,19 @@ export default function Alerts() {
     onError: (mutationError) => setError(apiErrorMessage(mutationError, 'Could not acknowledge the alert.')),
   })
 
+  const isAdmin = role === 'admin'
+  const testEmailMutation = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<{ status: string; delivered: boolean }>('/alerts/test-email')
+      return data
+    },
+    onSuccess: (data) => {
+      setNotice(`Test email: ${data.status}`)
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    },
+    onError: (mutationError) => setError(apiErrorMessage(mutationError, 'Could not send test email.')),
+  })
+
   const submitForm = () => {
     if (!form) return
     const count = Number(form.count)
@@ -296,6 +309,17 @@ export default function Alerts() {
           {canWrite && (
             <Button size="sm" leftIcon={<Plus className="size-3.5" />} onClick={openCreate}>
               New rule
+            </Button>
+          )}
+          {isAdmin && (
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<Mail className="size-3.5" />}
+              loading={testEmailMutation.isPending}
+              onClick={() => testEmailMutation.mutate()}
+            >
+              Send test email
             </Button>
           )}
         </div>

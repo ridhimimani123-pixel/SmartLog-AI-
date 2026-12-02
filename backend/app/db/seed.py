@@ -84,11 +84,17 @@ def _seed_rules(db: Session) -> None:
     rules = (
         AlertRule(
             name="Critical payment failures",
-            description="More than 3 critical payment issues within 2 minutes.",
+            description=(
+                "DISABLED: 'payment_issue' with severity 'Critical' never occurs in "
+                "real classified logs (only 2 payment_issue rows, both High). "
+                "Flagged so it cannot silently never fire; re-enable with a real "
+                "category/severity if needed."
+            ),
             condition=json.dumps(
                 {"category": "payment_issue", "severity_min": "Critical", "count": 3, "window_seconds": 120}
             ),
             channels=json.dumps(["email", "slack", "pagerduty"]),
+            enabled=False,
         ),
         AlertRule(
             name="Brute-force login burst",
